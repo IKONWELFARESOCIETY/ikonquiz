@@ -6804,42 +6804,64 @@ function backToResultList(){
 
 }
 //====================================================
-// ADMIN PAGE - 3 TAP ON IKON LOGO
+// IKON LOGO SECRET ACCESS
+// 3 taps = EXISTING normal admin verification (preserved)
+// 5 taps = Assignment PDF/Admin page login (added)
+// 3-tap action is delayed briefly so a 5-tap sequence can
+// complete without triggering the existing 3-tap flow first.
 //====================================================
 
 let ikonTapCount = 0;
 let ikonTapTimer = null;
+let ikonThreeTapPending = null;
 
 document.addEventListener("DOMContentLoaded", function(){
-
-    const logo =
-        document.getElementById("ikonLogo");
-
-    if(!logo) return;
+    const logo = document.getElementById("ikonLogo");
+    if(!logo || logo.dataset.ikonDualTapBound === "1") return;
+    logo.dataset.ikonDualTapBound = "1";
 
     logo.addEventListener("click", function(){
-
         ikonTapCount++;
-
         clearTimeout(ikonTapTimer);
 
-        ikonTapTimer = setTimeout(function(){
-
-            ikonTapCount = 0;
-
-        }, 1000);
-
-
-        if(ikonTapCount === 3){
-
-            ikonTapCount = 0;
-
-            openAdminVerify();
-
+        // A fourth tap means this is not the 3-tap action.
+        if(ikonTapCount === 4 && ikonThreeTapPending){
+            clearTimeout(ikonThreeTapPending);
+            ikonThreeTapPending = null;
         }
 
-    });
+        if(ikonTapCount === 3){
+            // Preserve the existing 3-tap admin verification.
+            ikonThreeTapPending = setTimeout(function(){
+                if(ikonTapCount === 3){
+                    ikonTapCount = 0;
+                    ikonThreeTapPending = null;
+                    if(typeof openAdminVerify === "function") openAdminVerify();
+                }
+            }, 750);
+        }
 
+        if(ikonTapCount === 5){
+            ikonTapCount = 0;
+            clearTimeout(ikonTapTimer);
+            if(ikonThreeTapPending) clearTimeout(ikonThreeTapPending);
+            ikonThreeTapPending = null;
+            if(typeof window.openIkonAssignmentAdminLogin === "function"){
+                window.openIkonAssignmentAdminLogin();
+            } else {
+                alert("Assignment PDF login page nahi mila. Script load check karein.");
+            }
+            return;
+        }
+
+        ikonTapTimer = setTimeout(function(){
+            ikonTapCount = 0;
+            if(ikonThreeTapPending){
+                clearTimeout(ikonThreeTapPending);
+                ikonThreeTapPending = null;
+            }
+        }, 1800);
+    });
 });
 
 
@@ -30946,42 +30968,17 @@ window.submitIkonAssignment = window.submitIkonAssignment;
       .then(r=>{if(!r.ok)throw new Error('Server response error: '+r.status);return r.json();})
       .then(d=>{
         if(d.status!=='SUCCESS')throw new Error(d.message||'Admin login failed.');
-        adminToken=d.token;
-        pass.value='';
-        window.closeIkonAssignmentAdminLogin();
-
-        /* Open the ASSIGNMENT PDF / SUBMISSION REVIEW page after successful
-           verification. This is the page reached through 5 logo taps + password. */
-        var legacyVerify=el('adminVerifyPage');
-        if(legacyVerify)legacyVerify.classList.add('hidden');
-
-        var panel=el('ikonAssignmentAdminPanel');
-        if(panel){
-          panel.style.display='block';
-          panel.hidden=false;
-          panel.scrollTop=0;
-        }
-        document.body.style.overflow='';
-
+        adminToken=d.token;pass.value='';window.closeIkonAssignmentAdminLogin();
+        var legacyVerify=el('adminVerifyPage');if(legacyVerify)legacyVerify.classList.add('hidden');
+        var panel=el('ikonAssignmentAdminPanel');if(panel){panel.style.display='block';panel.scrollTop=0;}
+        document.body.style.overflow='hidden';
+        /* Do not fetch/render every pending submission or Level 5 answer on login.
+           That created thousands of review cards and froze the browser. */
         var reviewList=el('ikonAdminReviewList');
-        if(reviewList){
-          var reviewSection=reviewList.closest('section')||reviewList.parentElement;
-          if(reviewSection)reviewSection.style.display='';
-          reviewList.textContent='Assignment PDF submissions load ho rahe hain...';
-        }
-        var level5Section=el('ikonLevel5AdminReviewSection');
-        if(level5Section)level5Section.style.display='';
-
-        /* Load the actual submitted assignment records (PDF/file links),
-           filters and Level 5 review data. Do not replace this page with the
-           student result-PDF flow or leaderboard-only screen. */
-        if(typeof window.loadIkonAssignmentReviews==='function'){
-          window.loadIkonAssignmentReviews();
-        } else if(reviewList){
-          reviewList.textContent='Assignment review page load nahi hua: review function missing.';
-        }
-        var leaderboard=el('ikonLeaderboardTable');
-        if(leaderboard)leaderboard.textContent='Leaderboard ko alag se Load/Refresh karein.';
+        if(reviewList){var reviewSection=reviewList.closest('section')||reviewList.parentElement;if(reviewSection)reviewSection.style.display='none';}
+        var level5Section=el('ikonLevel5AdminReviewSection');if(level5Section)level5Section.style.display='none';
+        var leaderboard=el('ikonLeaderboardTable');if(leaderboard)leaderboard.textContent='Admin login successful.';
+        if(typeof window.loadIkonAssignmentLeaderboard==='function')window.loadIkonAssignmentLeaderboard();
       })
       .catch(e=>{if(msg)msg.textContent=(e&&e.name==='AbortError')?'Server response mein 15 seconds se zyada lag rahe hain. Apps Script deployment/connection check karein.':e.message;})
       .finally(()=>{if(timeout)clearTimeout(timeout);adminLoginBusy=false;});
@@ -31094,10 +31091,8 @@ window.submitIkonAssignment = window.submitIkonAssignment;
     var w=window.open('','_blank');if(!w){alert('PDF print window blocked. Please allow popups.');return;}
     w.document.write('<!doctype html><html><head><title>IKON Student Leaderboard</title><style>body{font-family:Arial;padding:24px;color:#17233b}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:9px;text-align:left}th{background:#eaf1ff}small{display:block;color:#64748b;font-size:10px}</style></head><body><h1>IKON INSTITUTE</h1><h2>3-LEVEL ASSIGNMENT PERFORMANCE</h2>'+area.innerHTML+'<p>Generated: '+new Date().toLocaleString()+'</p><script>window.onload=function(){window.print();};<\/script></body></html>');w.document.close();
   };
-  document.addEventListener('DOMContentLoaded',function(){
-    var logo=el('ikonLogo');if(!logo)return;var taps=0,timer=null;
-    logo.addEventListener('click',function(){taps++;clearTimeout(timer);timer=setTimeout(function(){taps=0;},1800);if(taps>=5){taps=0;window.openIkonAssignmentAdminLogin();}});
-  });
+  // The shared IKON logo handler above owns the 3-tap and 5-tap
+  // sequences. Keep the assignment login and PDF/report functions here.
 })();
 /* IKON UPDATE: Larger puzzle and practical question text */
 (function(){
