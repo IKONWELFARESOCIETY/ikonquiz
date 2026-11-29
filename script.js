@@ -30944,82 +30944,34 @@ window.submitIkonAssignment = window.submitIkonAssignment;
         var legacyVerify=el('adminVerifyPage');if(legacyVerify)legacyVerify.classList.add('hidden');
         var panel=el('ikonAssignmentAdminPanel');if(panel){panel.style.display='block';panel.scrollTop=0;}
         document.body.style.overflow='hidden';
-        window.loadIkonAssignmentReviews();window.loadIkonAssignmentLeaderboard();
+        // Marks are maintained only in Assignment Marks Summary. Hide the old
+        // website-based Practical / Level 5 manual-review interface completely.
+        window.hideIkonLegacyMarksReview();
+        window.loadIkonAssignmentLeaderboard();
       }).catch(e=>{if(msg)msg.textContent=e.message;});
   };
   window.logoutIkonAssignmentAdmin=function(){adminToken='';var p=el('ikonAssignmentAdminPanel');if(p)p.style.display='none';document.body.style.overflow='';};
   var assignmentSubmissions=[];
-  window.loadIkonAssignmentReviews=function(){
-    var box=el('ikonAdminReviewList');if(!box)return;box.textContent='Loading submissions...';
-    fetch(SCRIPT_URL+'?action=assignmentAdminList&token='+encodeURIComponent(adminToken)+'&_='+Date.now(),{cache:'no-store'})
-      .then(r=>r.json()).then(d=>{
-        if(!d.success)throw new Error(d.message||'Review list unavailable.');
-        assignmentSubmissions=d.submissions||[];
-        var filter=el('ikonAdminPaperFilter');
-        if(filter){var current=filter.value||'ALL';filter.innerHTML='<option value="ALL">All Papers</option>'+(d.papers||[]).map(p=>'<option value="'+esc(p)+'">'+esc(p)+'</option>').join('');filter.value=(d.papers||[]).includes(current)?current:'ALL';}
-        var courseFilter=el('ikonAdminCourseFilter');if(courseFilter){var oldCourse=courseFilter.value||'ALL';var courses=Array.from(new Set(assignmentSubmissions.map(x=>String(x.COURSE||'').trim()).filter(Boolean))).sort();courseFilter.innerHTML='<option value="ALL">All Courses</option>'+courses.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');courseFilter.value=courses.includes(oldCourse)?oldCourse:'ALL';}
-        window.renderIkonAssignmentReviews();
-        window.loadIkonLevel5Reviews();
-        var paperSelect=el('ikonLeaderboardPaper');
-        if(paperSelect){var selected=paperSelect.value||'ALL';paperSelect.innerHTML='<option value="ALL">All Papers</option>'+(d.papers||[]).map(p=>'<option value="'+esc(p)+'">'+esc(p)+'</option>').join('');paperSelect.value=(d.papers||[]).includes(selected)?selected:'ALL';}
-        var reportCourse=el('ikonLeaderboardCourse');if(reportCourse){var old=reportCourse.value||'ALL';reportCourse.innerHTML='<option value="ALL">All Courses</option>'+(d.courses||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');reportCourse.value=(d.courses||[]).includes(old)?old:'ALL';}
-      }).catch(e=>{box.textContent=e.message;});
+  window.hideIkonLegacyMarksReview=function(){
+    ['ikonAdminReviewList','ikonLevel5AdminReviewList','ikonLevel5AdminReviewSection'].forEach(function(id){
+      var node=el(id); if(!node) return;
+      var target=node;
+      // Hide the surrounding legacy review card/section, not the leaderboard.
+      if(id==='ikonAdminReviewList') target=node.closest('section,article,.admin-section,.admin-card')||node;
+      else target=node.closest('section,article,.admin-section,.admin-card')||node;
+      target.style.display='none';
+    });
+    ['ikonAdminPaperFilter','ikonAdminCourseFilter','ikonAdminLevelFilter'].forEach(function(id){
+      var node=el(id); if(node){var wrap=node.closest('label,.filter-row,.filters,.admin-filter')||node;wrap.style.display='none';}
+    });
   };
-  var level5Submissions=[];
-  function ensureLevel5AdminBox(){
-    var base=el('ikonAdminReviewList');if(!base)return null;
-    var box=el('ikonLevel5AdminReviewList');
-    if(!box){
-      var section=document.createElement('section');section.id='ikonLevel5AdminReviewSection';
-      section.style.cssText='margin:22px 0;padding:16px;border:1px solid #d8c8ff;border-radius:14px;background:#faf8ff';
-      var title=document.createElement('h3');title.textContent='LEVEL 5 · DEFINE THE FEATURE — MANUAL REVIEW';title.style.cssText='margin:0 0 6px;color:#39236d';
-      var sub=document.createElement('p');sub.textContent='Students ke typed definitions yahan milenge. Admin manually marks aur feedback enter kare.';sub.style.cssText='margin:0 0 12px;color:#475569';
-      box=document.createElement('div');box.id='ikonLevel5AdminReviewList';
-      section.append(title,sub,box);base.insertAdjacentElement('afterend',section);
-    }
-    return box;
-  }
-  window.loadIkonLevel5Reviews=function(){
-    var box=ensureLevel5AdminBox();if(!box)return;box.textContent='Loading Level 5 definitions...';
-    fetch(SCRIPT_URL+'?action=assignmentLevel5AdminList&token='+encodeURIComponent(adminToken)+'&_='+Date.now(),{cache:'no-store'})
-      .then(r=>r.json()).then(d=>{if(!d.success)throw new Error(d.message||'Level 5 review list unavailable.');level5Submissions=d.submissions||[];window.renderIkonLevel5Reviews();})
-      .catch(e=>{box.textContent=e.message;});
-  };
-  window.renderIkonLevel5Reviews=function(){
-    var box=ensureLevel5AdminBox();if(!box)return;
-    if(!level5Submissions.length){box.textContent='Abhi Level 5 ki koi definition submit nahi hui hai.';return;}
-    box.innerHTML=level5Submissions.map(function(x){
-      var status=String(x['REVIEW STATUS']||'PENDING').toUpperCase(),max=Number(x['MAXIMUM MARKS']||0),marks=x['ADMIN MARKS']===''?'':Number(x['ADMIN MARKS']);
-      return '<article class="ikon-admin-review-card" style="margin:12px 0;padding:14px;border:1px solid #ddd6fe;border-radius:12px;background:#fff"><div class="ikon-admin-review-head"><div><b>'+esc(x['STUDENT NAME'])+'</b><small>'+esc(x['REG NO'])+' · '+esc(x.COURSE)+'</small></div><span>'+esc(status)+'</span></div><p><b>'+esc(x.PAPER)+' · '+esc(x['CHALLENGE ID'])+' · '+esc(x['ITEM ID'])+'</b></p><p style="font-weight:700">'+esc(x.QUESTION)+'</p><div style="padding:12px;border-radius:8px;background:#f1f5f9;white-space:pre-wrap;overflow-wrap:anywhere">'+esc(x['STUDENT ANSWER'])+'</div><div class="ikon-admin-review-fields" style="margin-top:12px"><label>Maximum Marks<input value="'+max+'" readonly></label><label>Admin Marks<input id="ikonL5Marks'+x.row+'" type="number" min="0" max="'+max+'" value="'+marks+'"></label><label>Decision<select id="ikonL5Decision'+x.row+'"><option value="APPROVED" '+(status==='APPROVED'?'selected':'')+'>Approve</option><option value="REVISION" '+(status==='REVISION'?'selected':'')+'>Request correction</option><option value="REJECTED" '+(status==='REJECTED'?'selected':'')+'>Reject</option></select></label><label>Feedback<textarea id="ikonL5Feedback'+x.row+'">'+esc(x['ADMIN FEEDBACK']||'')+'</textarea></label><button type="button" onclick="saveIkonLevel5Review('+x.row+','+max+')">Save Level 5 Review</button></div></article>';
-    }).join('');
-  };
-  window.saveIkonLevel5Review=function(row,max){
-    var marks=Number(el('ikonL5Marks'+row).value),decision=el('ikonL5Decision'+row).value;
-    if(decision==='APPROVED'&&(!Number.isFinite(marks)||marks<0||marks>max)){alert('Marks 0 se '+max+' ke beech hone chahiye.');return;}
-    fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'adminReviewLevel5',token:adminToken,row:row,decision:decision,marks:marks,feedback:el('ikonL5Feedback'+row).value,admin:'IKON Admin'})})
-      .then(r=>r.json()).then(d=>{if(!d.success)throw new Error(d.message||'Level 5 review save failed.');alert(d.completed?'Review saved. Level 5 complete: '+d.completion.score+'/'+d.completion.total:'Review saved.');window.loadIkonLevel5Reviews();window.loadIkonAssignmentReviews();window.loadIkonAssignmentLeaderboard();})
-      .catch(e=>alert(e.message));
-  };
-
-  window.renderIkonAssignmentReviews=function(){
-    var box=el('ikonAdminReviewList');if(!box)return;
-    var paper=el('ikonAdminPaperFilter')?el('ikonAdminPaperFilter').value:'ALL';
-    var course=el('ikonAdminCourseFilter')?el('ikonAdminCourseFilter').value:'ALL';
-    var level=el('ikonAdminLevelFilter')?el('ikonAdminLevelFilter').value:'ALL';
-    var rows=assignmentSubmissions.filter(x=>(paper==='ALL'||String(x.PAPER||'')===paper)&&(course==='ALL'||String(x.COURSE||'')===course)&&(level==='ALL'||String(x.LEVEL||1)===level));
-    if(!rows.length){box.textContent='Is paper ke liye koi submission nahi hai.';return;}
-    box.innerHTML=rows.map(function(x){
-      var max=Number(x['MAX MARKS']||0),obtained=Number(x['OBTAINED MARKS']||0),status=x['REVIEW STATUS']||'PENDING';
-      return '<article class="ikon-admin-review-card"><div class="ikon-admin-review-head"><div><b>'+esc(x.NAME)+'</b><small>'+esc(x['REG NO'])+' · '+esc(x.COURSE)+'</small></div><span>'+esc(status)+'</span></div><p><b>'+esc(x.PAPER)+' · '+esc(x.TOPIC)+'</b></p><p><b>Level '+Number(x.LEVEL||1)+' · '+esc(x['LEVEL TITLE']||'Beginner')+'</b></p><p>'+esc(x['FILE NAME'])+'</p><a target="_blank" rel="noopener" href="'+esc(x['FILE URL'])+'">Open submitted file ↗</a><div class="ikon-admin-review-fields"><label>Maximum Marks<input value="'+max+'" readonly></label><label>Obtained Marks<input id="ikonObtainedMarks'+x.row+'" type="number" min="0" max="'+max+'" value="'+obtained+'"></label><label>Decision<select id="ikonDecision'+x.row+'"><option value="APPROVED" '+(status==='APPROVED'?'selected':'')+'>Approve</option><option value="REVISION" '+(status==='REVISION'?'selected':'')+'>Request correction</option><option value="REJECTED" '+(status==='REJECTED'?'selected':'')+'>Reject</option></select></label><label>Feedback<textarea id="ikonFeedback'+x.row+'">'+esc(x.FEEDBACK||'')+'</textarea></label><button type="button" onclick="saveIkonAssignmentReview('+x.row+','+max+')">Save Review</button></div></article>';
-    }).join('');
-  };
-  window.saveIkonAssignmentReview=function(row,max){
-    var obtained=Number(el('ikonObtainedMarks'+row).value),decision=el('ikonDecision'+row).value;
-    if(decision==='APPROVED'&&(!Number.isFinite(obtained)||obtained<0||obtained>max)){alert('Obtained Marks 0 se '+max+' ke beech hone chahiye.');return;}
-    fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'adminReviewAssignment',token:adminToken,row:row,decision:decision,obtainedMarks:obtained,feedback:el('ikonFeedback'+row).value,admin:'IKON Admin'})})
-      .then(r=>r.json()).then(d=>{if(!d.success)throw new Error(d.message||'Review save failed.');alert('Review saved. Marks: '+(d.obtainedMarks==null?'—':d.obtainedMarks)+' / '+d.maxMarks);window.loadIkonAssignmentReviews();window.loadIkonAssignmentLeaderboard();})
-      .catch(e=>alert(e.message));
-  };
+  // Legacy website mark-entry/review actions are intentionally disabled.
+  window.loadIkonAssignmentReviews=function(){ window.hideIkonLegacyMarksReview(); };
+  window.loadIkonLevel5Reviews=function(){ window.hideIkonLegacyMarksReview(); };
+  window.renderIkonLevel5Reviews=function(){ window.hideIkonLegacyMarksReview(); };
+  window.renderIkonAssignmentReviews=function(){ window.hideIkonLegacyMarksReview(); };
+  window.saveIkonLevel5Review=function(){ alert('Level 5 marks ab Assignment Marks Summary sheet se manage honge.'); };
+  window.saveIkonAssignmentReview=function(){ alert('Practical marks ab Assignment Marks Summary sheet se manage honge.'); };
   window.loadIkonAssignmentLeaderboard=function(){
     var box=el('ikonLeaderboardTable');if(!box)return;box.textContent='Loading leaderboard...';
     var paper=el('ikonLeaderboardPaper')?el('ikonLeaderboardPaper').value:'ALL';
@@ -31179,3 +31131,17 @@ window.downloadIkonAssignmentResultPDF = async function(regNo,filters){
     w.document.close();
   }catch(err){alert('PDF Error: '+err.message);}
 };
+
+
+(function(){
+  function hideLegacy(){
+    ['ikonAdminReviewList','ikonLevel5AdminReviewList','ikonLevel5AdminReviewSection'].forEach(function(id){
+      var n=document.getElementById(id); if(!n)return;
+      var box=n.closest('section,article,.admin-section,.admin-card')||n;
+      box.style.display='none';
+    });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',hideLegacy);
+  else hideLegacy();
+  window.addEventListener('load',hideLegacy);
+})();
