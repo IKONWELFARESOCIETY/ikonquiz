@@ -29671,7 +29671,7 @@ window.loadAssignmentsForStudent = function(){
         pdfBtn.type='button';
         pdfBtn.textContent='Download A4 Result PDF';
         pdfBtn.style.cssText='margin-top:10px;padding:10px 16px;border:0;border-radius:8px;background:#17345f;color:#fff;font-weight:700;cursor:pointer';
-        pdfBtn.addEventListener('click',()=>window.openIkonAssignmentResultPDFOptions(data.regNo||reg));
+        pdfBtn.addEventListener('click',()=>window.downloadIkonAssignmentResultPDF(data.regNo||reg));
         info.appendChild(pdfBtn);
       }
       const list=document.getElementById('assignmentList');if(!list)throw new Error('Assignment list container not found.');
@@ -30944,43 +30944,111 @@ window.submitIkonAssignment = window.submitIkonAssignment;
         var legacyVerify=el('adminVerifyPage');if(legacyVerify)legacyVerify.classList.add('hidden');
         var panel=el('ikonAssignmentAdminPanel');if(panel){panel.style.display='block';panel.scrollTop=0;}
         document.body.style.overflow='hidden';
-        // Marks are maintained only in Assignment Marks Summary. Hide the old
-        // website-based Practical / Level 5 manual-review interface completely.
-        window.hideIkonLegacyMarksReview();
-        window.loadIkonAssignmentLeaderboard();
+        window.loadIkonAssignmentReviews();window.loadIkonAssignmentLeaderboard();
       }).catch(e=>{if(msg)msg.textContent=e.message;});
   };
   window.logoutIkonAssignmentAdmin=function(){adminToken='';var p=el('ikonAssignmentAdminPanel');if(p)p.style.display='none';document.body.style.overflow='';};
   var assignmentSubmissions=[];
-  window.hideIkonLegacyMarksReview=function(){
-    ['ikonAdminReviewList','ikonLevel5AdminReviewList','ikonLevel5AdminReviewSection'].forEach(function(id){
-      var node=el(id); if(!node) return;
-      var target=node;
-      // Hide the surrounding legacy review card/section, not the leaderboard.
-      if(id==='ikonAdminReviewList') target=node.closest('section,article,.admin-section,.admin-card')||node;
-      else target=node.closest('section,article,.admin-section,.admin-card')||node;
-      target.style.display='none';
-    });
-    ['ikonAdminPaperFilter','ikonAdminCourseFilter','ikonAdminLevelFilter'].forEach(function(id){
-      var node=el(id); if(node){var wrap=node.closest('label,.filter-row,.filters,.admin-filter')||node;wrap.style.display='none';}
-    });
+  window.loadIkonAssignmentReviews=function(){
+    var box=el('ikonAdminReviewList');if(!box)return;box.textContent='Loading submissions...';
+    fetch(SCRIPT_URL+'?action=assignmentAdminList&token='+encodeURIComponent(adminToken)+'&_='+Date.now(),{cache:'no-store'})
+      .then(r=>r.json()).then(d=>{
+        if(!d.success)throw new Error(d.message||'Review list unavailable.');
+        assignmentSubmissions=d.submissions||[];
+        var filter=el('ikonAdminPaperFilter');
+        if(filter){var current=filter.value||'ALL';filter.innerHTML='<option value="ALL">All Papers</option>'+(d.papers||[]).map(p=>'<option value="'+esc(p)+'">'+esc(p)+'</option>').join('');filter.value=(d.papers||[]).includes(current)?current:'ALL';}
+        var courseFilter=el('ikonAdminCourseFilter');if(courseFilter){var oldCourse=courseFilter.value||'ALL';var courses=Array.from(new Set(assignmentSubmissions.map(x=>String(x.COURSE||'').trim()).filter(Boolean))).sort();courseFilter.innerHTML='<option value="ALL">All Courses</option>'+courses.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');courseFilter.value=courses.includes(oldCourse)?oldCourse:'ALL';}
+        window.renderIkonAssignmentReviews();
+        window.loadIkonLevel5Reviews();
+        var paperSelect=el('ikonLeaderboardPaper');
+        if(paperSelect){var selected=paperSelect.value||'ALL';paperSelect.innerHTML='<option value="ALL">All Papers</option>'+(d.papers||[]).map(p=>'<option value="'+esc(p)+'">'+esc(p)+'</option>').join('');paperSelect.value=(d.papers||[]).includes(selected)?selected:'ALL';}
+        var reportCourse=el('ikonLeaderboardCourse');if(reportCourse){var old=reportCourse.value||'ALL';reportCourse.innerHTML='<option value="ALL">All Courses</option>'+(d.courses||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');reportCourse.value=(d.courses||[]).includes(old)?old:'ALL';}
+        window.loadIkonAssignmentLeaderboard();
+      }).catch(e=>{box.textContent=e.message;});
   };
-  // Legacy website mark-entry/review actions are intentionally disabled.
-  window.loadIkonAssignmentReviews=function(){ window.hideIkonLegacyMarksReview(); };
-  window.loadIkonLevel5Reviews=function(){ window.hideIkonLegacyMarksReview(); };
-  window.renderIkonLevel5Reviews=function(){ window.hideIkonLegacyMarksReview(); };
-  window.renderIkonAssignmentReviews=function(){ window.hideIkonLegacyMarksReview(); };
-  window.saveIkonLevel5Review=function(){ alert('Level 5 marks ab Assignment Marks Summary sheet se manage honge.'); };
-  window.saveIkonAssignmentReview=function(){ alert('Practical marks ab Assignment Marks Summary sheet se manage honge.'); };
+  var level5Submissions=[];
+  function ensureLevel5AdminBox(){
+    var base=el('ikonAdminReviewList');if(!base)return null;
+    var box=el('ikonLevel5AdminReviewList');
+    if(!box){
+      var section=document.createElement('section');section.id='ikonLevel5AdminReviewSection';
+      section.style.cssText='margin:22px 0;padding:16px;border:1px solid #d8c8ff;border-radius:14px;background:#faf8ff';
+      var title=document.createElement('h3');title.textContent='LEVEL 5 · DEFINE THE FEATURE — MANUAL REVIEW';title.style.cssText='margin:0 0 6px;color:#39236d';
+      var sub=document.createElement('p');sub.textContent='Students ke typed definitions yahan milenge. Admin manually marks aur feedback enter kare.';sub.style.cssText='margin:0 0 12px;color:#475569';
+      box=document.createElement('div');box.id='ikonLevel5AdminReviewList';
+      section.append(title,sub,box);base.insertAdjacentElement('afterend',section);
+    }
+    return box;
+  }
+  window.loadIkonLevel5Reviews=function(){
+    var box=ensureLevel5AdminBox();if(!box)return;box.textContent='Loading Level 5 definitions...';
+    fetch(SCRIPT_URL+'?action=assignmentLevel5AdminList&token='+encodeURIComponent(adminToken)+'&_='+Date.now(),{cache:'no-store'})
+      .then(r=>r.json()).then(d=>{if(!d.success)throw new Error(d.message||'Level 5 review list unavailable.');level5Submissions=d.submissions||[];window.renderIkonLevel5Reviews();})
+      .catch(e=>{box.textContent=e.message;});
+  };
+  window.renderIkonLevel5Reviews=function(){
+    var box=ensureLevel5AdminBox();if(!box)return;
+    if(!level5Submissions.length){box.textContent='Abhi Level 5 ki koi definition submit nahi hui hai.';return;}
+    box.innerHTML=level5Submissions.map(function(x){
+      var status=String(x['REVIEW STATUS']||'PENDING').toUpperCase(),max=Number(x['MAXIMUM MARKS']||0),marks=x['ADMIN MARKS']===''?'':Number(x['ADMIN MARKS']);
+      return '<article class="ikon-admin-review-card" style="margin:12px 0;padding:14px;border:1px solid #ddd6fe;border-radius:12px;background:#fff"><div class="ikon-admin-review-head"><div><b>'+esc(x['STUDENT NAME'])+'</b><small>'+esc(x['REG NO'])+' · '+esc(x.COURSE)+'</small></div><span>'+esc(status)+'</span></div><p><b>'+esc(x.PAPER)+' · '+esc(x['CHALLENGE ID'])+' · '+esc(x['ITEM ID'])+'</b></p><p style="font-weight:700">'+esc(x.QUESTION)+'</p><div style="padding:12px;border-radius:8px;background:#f1f5f9;white-space:pre-wrap;overflow-wrap:anywhere">'+esc(x['STUDENT ANSWER'])+'</div><div class="ikon-admin-review-fields" style="margin-top:12px"><label>Maximum Marks<input value="'+max+'" readonly></label><label>Admin Marks<input id="ikonL5Marks'+x.row+'" type="number" min="0" max="'+max+'" value="'+marks+'"></label><label>Decision<select id="ikonL5Decision'+x.row+'"><option value="APPROVED" '+(status==='APPROVED'?'selected':'')+'>Approve</option><option value="REVISION" '+(status==='REVISION'?'selected':'')+'>Request correction</option><option value="REJECTED" '+(status==='REJECTED'?'selected':'')+'>Reject</option></select></label><label>Feedback<textarea id="ikonL5Feedback'+x.row+'">'+esc(x['ADMIN FEEDBACK']||'')+'</textarea></label><button type="button" onclick="saveIkonLevel5Review('+x.row+','+max+')">Save Level 5 Review</button></div></article>';
+    }).join('');
+  };
+  window.saveIkonLevel5Review=function(row,max){
+    var marks=Number(el('ikonL5Marks'+row).value),decision=el('ikonL5Decision'+row).value;
+    if(decision==='APPROVED'&&(!Number.isFinite(marks)||marks<0||marks>max)){alert('Marks 0 se '+max+' ke beech hone chahiye.');return;}
+    fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'adminReviewLevel5',token:adminToken,row:row,decision:decision,marks:marks,feedback:el('ikonL5Feedback'+row).value,admin:'IKON Admin'})})
+      .then(r=>r.json()).then(d=>{if(!d.success)throw new Error(d.message||'Level 5 review save failed.');alert(d.completed?'Review saved. Level 5 complete: '+d.completion.score+'/'+d.completion.total:'Review saved.');window.loadIkonLevel5Reviews();window.loadIkonAssignmentReviews();window.loadIkonAssignmentLeaderboard();})
+      .catch(e=>alert(e.message));
+  };
+
+  window.renderIkonAssignmentReviews=function(){
+    var box=el('ikonAdminReviewList');if(!box)return;
+    var paper=el('ikonAdminPaperFilter')?el('ikonAdminPaperFilter').value:'ALL';
+    var course=el('ikonAdminCourseFilter')?el('ikonAdminCourseFilter').value:'ALL';
+    var level=el('ikonAdminLevelFilter')?el('ikonAdminLevelFilter').value:'ALL';
+    var rows=assignmentSubmissions.filter(x=>(paper==='ALL'||String(x.PAPER||'')===paper)&&(course==='ALL'||String(x.COURSE||'')===course)&&(level==='ALL'||String(x.LEVEL||1)===level));
+    if(!rows.length){box.textContent='Is paper ke liye koi submission nahi hai.';return;}
+    box.innerHTML=rows.map(function(x){
+      var max=Number(x['MAX MARKS']||0),obtained=Number(x['OBTAINED MARKS']||0),status=x['REVIEW STATUS']||'PENDING';
+      return '<article class="ikon-admin-review-card"><div class="ikon-admin-review-head"><div><b>'+esc(x.NAME)+'</b><small>'+esc(x['REG NO'])+' · '+esc(x.COURSE)+'</small></div><span>'+esc(status)+'</span></div><p><b>'+esc(x.PAPER)+' · '+esc(x.TOPIC)+'</b></p><p><b>Level '+Number(x.LEVEL||1)+' · '+esc(x['LEVEL TITLE']||'Beginner')+'</b></p><p>'+esc(x['FILE NAME'])+'</p><a target="_blank" rel="noopener" href="'+esc(x['FILE URL'])+'">Open submitted file ↗</a><div class="ikon-admin-review-fields"><label>Maximum Marks<input value="'+max+'" readonly></label><label>Obtained Marks<input id="ikonObtainedMarks'+x.row+'" type="number" min="0" max="'+max+'" value="'+obtained+'"></label><label>Decision<select id="ikonDecision'+x.row+'"><option value="APPROVED" '+(status==='APPROVED'?'selected':'')+'>Approve</option><option value="REVISION" '+(status==='REVISION'?'selected':'')+'>Request correction</option><option value="REJECTED" '+(status==='REJECTED'?'selected':'')+'>Reject</option></select></label><label>Feedback<textarea id="ikonFeedback'+x.row+'">'+esc(x.FEEDBACK||'')+'</textarea></label><button type="button" onclick="saveIkonAssignmentReview('+x.row+','+max+')">Save Review</button></div></article>';
+    }).join('');
+  };
+  window.saveIkonAssignmentReview=function(row,max){
+    var obtained=Number(el('ikonObtainedMarks'+row).value),decision=el('ikonDecision'+row).value;
+    if(decision==='APPROVED'&&(!Number.isFinite(obtained)||obtained<0||obtained>max)){alert('Obtained Marks 0 se '+max+' ke beech hone chahiye.');return;}
+    fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'adminReviewAssignment',token:adminToken,row:row,decision:decision,obtainedMarks:obtained,feedback:el('ikonFeedback'+row).value,admin:'IKON Admin'})})
+      .then(r=>r.json()).then(d=>{if(!d.success)throw new Error(d.message||'Review save failed.');alert('Review saved. Marks: '+(d.obtainedMarks==null?'—':d.obtainedMarks)+' / '+d.maxMarks);window.loadIkonAssignmentReviews();window.loadIkonAssignmentLeaderboard();})
+      .catch(e=>alert(e.message));
+  };
+  function ensureIkonPerformanceDateFilters(){
+    var course=el('ikonLeaderboardCourse'),paper=el('ikonLeaderboardPaper');
+    if(!course||!paper)return;
+    var host=course.parentElement||paper.parentElement;
+    if(!host)return;
+    if(!el('ikonPerformanceFromDate')){
+      var wrap=document.createElement('span');wrap.style.cssText='display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 8px';
+      wrap.innerHTML='<label style="font-size:12px;font-weight:700;color:#24436b">From <input id="ikonPerformanceFromDate" type="date" style="padding:9px;border:1px solid #cbd5e1;border-radius:8px"></label><label style="font-size:12px;font-weight:700;color:#24436b">To <input id="ikonPerformanceToDate" type="date" style="padding:9px;border:1px solid #cbd5e1;border-radius:8px"></label>';
+      host.appendChild(wrap);
+    }
+  }
   window.loadIkonAssignmentLeaderboard=function(){
-    var box=el('ikonLeaderboardTable');if(!box)return;box.textContent='Loading leaderboard...';
+    var box=el('ikonLeaderboardTable');if(!box)return;box.textContent='Loading marks summary...';
+    ensureIkonPerformanceDateFilters();
     var paper=el('ikonLeaderboardPaper')?el('ikonLeaderboardPaper').value:'ALL';
     var course=el('ikonLeaderboardCourse')?el('ikonLeaderboardCourse').value:'ALL';
     var limit=el('ikonLeaderboardLimit')?el('ikonLeaderboardLimit').value:'';
-    fetch(SCRIPT_URL+'?action=assignmentLeaderboard&paper='+encodeURIComponent(paper)+'&course='+encodeURIComponent(course)+'&limit='+encodeURIComponent(limit)+'&_='+Date.now(),{cache:'no-store'})
-      .then(r=>r.json()).then(d=>{if(!d.success)throw new Error(d.message||'Leaderboard unavailable.');
-        box.innerHTML='<table class="ikon-lb-table"><thead><tr><th>Rank</th><th>Student</th><th>Course</th><th>Obtained</th><th>Maximum</th><th>Percentage</th><th>Assignments</th></tr></thead><tbody>'+d.leaderboard.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.name)+'<small>'+esc(x.regNo)+'</small></td><td>'+esc(x.course)+'</td><td>'+x.totalMarks+'</td><td>'+x.maxMarks+'</td><td>'+x.percentage+'%</td><td>'+x.completed+'</td></tr>').join('')+'</tbody></table>';
-      }).catch(e=>{box.textContent=e.message;});
+    var from=el('ikonPerformanceFromDate')?el('ikonPerformanceFromDate').value:'';
+    var to=el('ikonPerformanceToDate')?el('ikonPerformanceToDate').value:'';
+    var q='?action=assignmentSummaryPerformance&paper='+encodeURIComponent(paper)+'&course='+encodeURIComponent(course)+'&limit='+encodeURIComponent(limit)+'&fromDate='+encodeURIComponent(from)+'&toDate='+encodeURIComponent(to)+'&_='+Date.now();
+    fetch(SCRIPT_URL+q,{cache:'no-store'}).then(r=>r.json()).then(d=>{
+      if(!d.success)throw new Error(d.message||'Summary performance report unavailable.');
+      var ps=el('ikonLeaderboardPaper'),cs=el('ikonLeaderboardCourse');
+      if(ps){var pv=ps.value||'ALL';ps.innerHTML='<option value="ALL">All Papers</option>'+(d.papers||[]).map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');ps.value=(d.papers||[]).includes(pv)?pv:'ALL';}
+      if(cs){var cv=cs.value||'ALL';cs.innerHTML='<option value="ALL">All Courses</option>'+(d.courses||[]).map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');cs.value=(d.courses||[]).includes(cv)?cv:'ALL';}
+      if(!d.leaderboard||!d.leaderboard.length){box.innerHTML='<div style="padding:18px;text-align:center;color:#64748b">Selected course, paper aur date range ke liye Summary mein marks nahi mile.</div>';return;}
+      box.innerHTML='<table class="ikon-lb-table"><thead><tr><th>Rank</th><th>Student</th><th>Course</th><th>Paper</th><th>Obtained</th><th>Maximum</th><th>Percentage</th><th>Assignments</th><th>Date Range</th></tr></thead><tbody>'+d.leaderboard.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.name)+'<small>'+esc(x.regNo)+'</small></td><td>'+esc(x.course)+'</td><td>'+esc(x.paper)+'</td><td>'+x.totalMarks+'</td><td>'+x.maxMarks+'</td><td>'+x.percentage+'%</td><td>'+x.completed+'</td><td>'+esc(x.firstDate||'--')+(x.lastDate&&x.lastDate!==x.firstDate?' to '+esc(x.lastDate):'')+'</td></tr>').join('')+'</tbody></table>';
+    }).catch(e=>{box.textContent=e.message;});
   };
   window.downloadIkonSubmissionPaperPDF=function(){
     var paper=el('ikonAdminPaperFilter')?el('ikonAdminPaperFilter').value:'ALL';
@@ -30994,13 +31062,16 @@ window.submitIkonAssignment = window.submitIkonAssignment;
     w.document.write('<!doctype html><html><head><title>IKON Assignment Submissions - '+esc(title)+'</title><style>body{font-family:Arial;padding:24px;color:#17233b}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:12px}th{background:#eaf1ff}</style></head><body><h1>IKON INSTITUTE</h1><h2>ASSIGNMENT SUBMISSION REPORT</h2><h3>'+esc(title)+'</h3>'+body+'<p>Generated: '+new Date().toLocaleString()+'</p><script>window.onload=function(){window.print();};<\/script></body></html>');w.document.close();
   };
   window.downloadIkonPaperPDF=function(){
-    var area=el('ikonLeaderboardPrintArea'),table=el('ikonLeaderboardTable');
-    if(!area||!table||!table.querySelector('table')){alert('Pehle paper select karke report load karein.');return;}
+    var table=el('ikonLeaderboardTable');
+    if(!table||!table.querySelector('table')){alert('Pehle Load Performance Report par click karein.');return;}
     var paper=el('ikonLeaderboardPaper')?el('ikonLeaderboardPaper').value:'ALL';
     var course=el('ikonLeaderboardCourse')?el('ikonLeaderboardCourse').value:'ALL';
-    var title=(paper==='ALL'?'All Papers':'Paper: '+paper)+(course==='ALL'?'':' · Course: '+course);
+    var from=el('ikonPerformanceFromDate')?el('ikonPerformanceFromDate').value:'';
+    var to=el('ikonPerformanceToDate')?el('ikonPerformanceToDate').value:'';
+    if(from&&to&&from>to){alert('From Date, To Date se baad nahi ho sakti.');return;}
+    var title=(paper==='ALL'?'All Papers':'Paper: '+paper)+' · '+(course==='ALL'?'All Courses':'Course: '+course)+' · '+(from||'Start')+' to '+(to||'Today');
     var w=window.open('','_blank');if(!w){alert('PDF print window blocked. Please allow popups.');return;}
-    w.document.write('<!doctype html><html><head><title>IKON Assignment Marks - '+esc(title)+'</title><style>body{font-family:Arial;padding:24px;color:#17233b}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:9px;text-align:left}th{background:#eaf1ff}small{display:block;color:#64748b;font-size:10px}</style></head><body><h1>IKON INSTITUTE</h1><h2>3-LEVEL ASSIGNMENT PERFORMANCE REPORT</h2><h3>'+esc(title)+'</h3>'+area.innerHTML+'<p>Generated: '+new Date().toLocaleString()+'</p><script>window.onload=function(){window.print();};<\/script></body></html>');w.document.close();
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>IKON Performance Report</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;padding:0;color:#17233b}.brand{background:#173e70;color:white;padding:14px 22px;border-radius:9px;text-align:center}.brand img{width:52px;height:52px;object-fit:contain;display:block;margin:0 auto 6px;background:#fff;border-radius:50%;padding:3px}.brand h1{margin:0;font-size:24px;letter-spacing:1px}.brand p{margin:5px 0 0;font-size:11px}.sub{margin:18px 0;padding:12px;background:#eef4fc;border-left:4px solid #2466b2;font-weight:bold}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e7eff9;color:#173e70}small{display:block;color:#64748b;font-size:9px}.foot{margin-top:22px;font-size:9px;color:#64748b}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><div class="brand"><img src="https://raw.githubusercontent.com/IKONWELFARESOCIETY/ikonquiz/main/ikon.jpg" alt="IKON Logo"><h1>IKON INSTITUTE</h1><p>A SYMBOL OF SUCCESS · ASSIGNMENT PERFORMANCE REPORT</p></div><div class="sub">'+esc(title)+'</div>'+table.innerHTML+'<div class="foot">Generated: '+new Date().toLocaleString()+' · Source: Assignment Marks Summary</div><script>window.onload=function(){setTimeout(function(){window.print();},300)};<\/script></body></html>');w.document.close();
   };
   window.downloadIkonLeaderboardPDF=function(){
     var area=el('ikonLeaderboardPrintArea');if(!area||!el('ikonLeaderboardTable').querySelector('table')){alert('Pehle leaderboard load karein.');return;}
@@ -31008,6 +31079,8 @@ window.submitIkonAssignment = window.submitIkonAssignment;
     w.document.write('<!doctype html><html><head><title>IKON Student Leaderboard</title><style>body{font-family:Arial;padding:24px;color:#17233b}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:9px;text-align:left}th{background:#eaf1ff}small{display:block;color:#64748b;font-size:10px}</style></head><body><h1>IKON INSTITUTE</h1><h2>3-LEVEL ASSIGNMENT PERFORMANCE</h2>'+area.innerHTML+'<p>Generated: '+new Date().toLocaleString()+'</p><script>window.onload=function(){window.print();};<\/script></body></html>');w.document.close();
   };
   document.addEventListener('DOMContentLoaded',function(){
+    ['ikonLeaderboardPaper','ikonLeaderboardCourse','ikonLeaderboardLimit'].forEach(function(id){var node=el(id);if(node)node.addEventListener('change',function(){window.loadIkonAssignmentLeaderboard();});});
+    document.addEventListener('change',function(ev){if(ev.target&&['ikonPerformanceFromDate','ikonPerformanceToDate'].includes(ev.target.id))window.loadIkonAssignmentLeaderboard();});
     var logo=el('ikonLogo');if(!logo)return;var taps=0,timer=null;
     logo.addEventListener('click',function(){taps++;clearTimeout(timer);timer=setTimeout(function(){taps=0;},1800);if(taps>=5){taps=0;window.openIkonAssignmentAdminLogin();}});
   });
@@ -31057,91 +31130,22 @@ window.submitIkonAssignment = window.submitIkonAssignment;
 // IKON ASSIGNMENT - PROFESSIONAL A4 RESULT PDF
 // Uses Assignment Marks Summary; no other portal flow changed.
 //====================================================
-//====================================================
-// IKON ASSIGNMENT - PROFESSIONAL PAPER-WISE / DATE-WISE A4 RESULT PDF
-//====================================================
-window.openIkonAssignmentResultPDFOptions = function(regNo){
-  const reg=String(regNo||'').trim().toUpperCase();
-  if(!reg){alert('Registration Number missing.');return;}
-  const old=document.getElementById('ikonAssignmentPdfOptions'); if(old) old.remove();
-  const panel=document.createElement('div'); panel.id='ikonAssignmentPdfOptions';
-  panel.style.cssText='position:fixed;inset:0;z-index:999999;background:rgba(8,20,40,.62);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial,sans-serif';
-  panel.innerHTML=`<div style="background:#fff;width:min(440px,100%);border-radius:16px;padding:22px;box-shadow:0 20px 60px #0005;color:#172033">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h3 style="margin:0;color:#17345f">Download Assignment Result</h3><button type="button" id="ikonPdfClose" style="border:0;background:#eef2f7;border-radius:8px;padding:7px 11px;cursor:pointer">✕</button></div>
-    <p style="font-size:12px;color:#64748b;margin:7px 0 18px">Paper aur date range select karke A4 PDF banayein.</p>
-    <label style="display:block;font-size:12px;font-weight:700;margin:10px 0 6px">Paper</label><select id="ikonPdfPaper" style="width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Papers</option></select>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"><div><label style="display:block;font-size:12px;font-weight:700;margin:0 0 6px">From Date</label><input id="ikonPdfFrom" type="date" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:8px"></div><div><label style="display:block;font-size:12px;font-weight:700;margin:0 0 6px">To Date</label><input id="ikonPdfTo" type="date" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:8px"></div></div>
-    <p style="font-size:11px;color:#64748b;margin:12px 0">Date blank chhodne par sabhi available dates include hongi.</p>
-    <button type="button" id="ikonPdfGenerate" style="width:100%;margin-top:8px;padding:12px;border:0;border-radius:9px;background:#17345f;color:white;font-weight:700;cursor:pointer">Generate A4 PDF</button>
-  </div>`;
-  document.body.appendChild(panel);
-  panel.querySelector('#ikonPdfClose').onclick=()=>panel.remove();
-  panel.addEventListener('click',e=>{if(e.target===panel)panel.remove();});
-  const base=typeof SCRIPT_URL!=='undefined'?SCRIPT_URL:'';
-  if(!base){alert('Apps Script URL not found.');panel.remove();return;}
-  fetch(base+'?action=assignmentResultSummary&regNo='+encodeURIComponent(reg)+'&_='+Date.now(),{cache:'no-store'})
-    .then(r=>r.json()).then(data=>{
-      if(!data.success)throw new Error(data.message||'Result load nahi hua.');
-      const sel=panel.querySelector('#ikonPdfPaper');
-      [...new Set((data.rows||[]).map(r=>String(r.paper||'').trim()).filter(Boolean))].sort().forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=p;sel.appendChild(o);});
-      if(!(data.rows||[]).length)throw new Error('Is Registration Number ka result Summary sheet mein nahi mila.');
-    }).catch(err=>{alert('Result Error: '+err.message);panel.remove();});
-  panel.querySelector('#ikonPdfGenerate').onclick=()=>{
-    const paper=panel.querySelector('#ikonPdfPaper').value;
-    const fromDate=panel.querySelector('#ikonPdfFrom').value;
-    const toDate=panel.querySelector('#ikonPdfTo').value;
-    if(fromDate&&toDate&&fromDate>toDate){alert('From Date, To Date se baad nahi ho sakti.');return;}
-    panel.remove(); window.downloadIkonAssignmentResultPDF(reg,{paper,fromDate,toDate});
-  };
-};
-
-window.downloadIkonAssignmentResultPDF = async function(regNo,filters){
+window.downloadIkonAssignmentResultPDF = async function(regNo){
   const reg=String(regNo||'').trim().toUpperCase();
   if(!reg){alert('Registration Number missing.');return;}
   const base=typeof SCRIPT_URL!=='undefined'?SCRIPT_URL:'';
   if(!base){alert('Apps Script URL not found.');return;}
-  filters=filters||{};
   try{
-    const qs=new URLSearchParams({action:'assignmentResultSummary',regNo:reg,paper:filters.paper||'ALL',fromDate:filters.fromDate||'',toDate:filters.toDate||'',_:String(Date.now())});
-    const res=await fetch(base+'?'+qs.toString(),{cache:'no-store'});
+    const res=await fetch(base+'?action=assignmentResultSummary&regNo='+encodeURIComponent(reg)+'&_='+Date.now(),{cache:'no-store'});
     const data=await res.json();
     if(!data.success) throw new Error(data.message||'Result load nahi hua.');
-    if(!data.rows||!data.rows.length) throw new Error('Selected paper/date range mein koi result nahi mila.');
+    if(!data.rows||!data.rows.length) throw new Error('Is Registration Number ka result Summary sheet mein nahi mila.');
     const esc=v=>String(v==null||v===''?'--':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    const rows=data.rows, first=rows[0];
-    const paperTitle=(filters.paper&&filters.paper!=='ALL')?filters.paper:'All Papers';
-    const dateTitle=(filters.fromDate||filters.toDate)?((filters.fromDate||'Beginning')+' to '+(filters.toDate||'Latest')):'All Dates';
-    const tableRows=rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.date)}</td><td>${esc(r.paper)}</td><td>${esc(r.challengeId)}</td><td>${esc(r.l1)} / ${esc(r.l1t)}</td><td>${esc(r.l2)} / ${esc(r.l2t)}</td><td>${esc(r.l3)} / ${esc(r.l3t)}</td><td>${esc(r.l4)} / ${esc(r.l4t)}</td><td>${esc(r.l5)} / ${esc(r.l5t)}</td><td>${esc(r.practical)} / ${esc(r.practicalTotal)}</td><td><b>${esc(r.grand)}</b></td><td>${esc(r.percentage)}%</td><td>${esc(r.result)}</td></tr>`).join('');
-    const logo='https://raw.githubusercontent.com/IKONWELFARESOCIETY/ikonquiz/main/ikon.jpg';
+    const rows=data.rows;
+    const first=rows[0];
+    const tableRows=rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.paper)}</td><td>${esc(r.challengeId)}</td><td>${esc(r.l1)} / ${esc(r.l1t)}</td><td>${esc(r.l2)} / ${esc(r.l2t)}</td><td>${esc(r.l3)} / ${esc(r.l3t)}</td><td>${esc(r.l4)} / ${esc(r.l4t)}</td><td>${esc(r.l5)} / ${esc(r.l5t)}</td><td>${esc(r.practical)} / ${esc(r.practicalTotal)}</td><td><b>${esc(r.grand)}</b></td><td>${esc(r.percentage)}%</td><td>${esc(r.result)}</td></tr>`).join('');
     const w=window.open('','_blank'); if(!w) throw new Error('Please allow pop-ups to download PDF.');
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>IKON Assignment Result - ${esc(reg)}</title><style>
-      @page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-      .top{border-bottom:3px solid #d6a84f;padding:0 0 10px;display:flex;align-items:center;gap:15px}.logo{width:72px;height:72px;object-fit:contain}.brand h1{margin:0;color:#17345f;font-size:23px;letter-spacing:1.5px}.brand .tag{font-size:10px;color:#a47b2e;font-weight:bold;letter-spacing:2px;margin-top:4px}.brand .sub{font-size:10px;color:#64748b;margin-top:5px}
-      .report-title{text-align:center;margin:13px 0 12px}.report-title h2{margin:0;color:#17345f;font-size:16px;letter-spacing:.5px}.report-title p{margin:5px 0 0;color:#64748b;font-size:10px}
-      .student{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;margin:12px 0}.field{border:1px solid #d9e0eb;padding:8px 10px;border-radius:5px;font-size:10px;min-height:37px}.field b{display:block;color:#64748b;font-size:8px;text-transform:uppercase;margin-bottom:4px;letter-spacing:.5px}
-      .section{font-size:11px;font-weight:bold;color:#17345f;margin:12px 0 7px;border-left:3px solid #d6a84f;padding-left:7px}table{width:100%;border-collapse:collapse;font-size:8px}thead{display:table-header-group}th{background:#17345f;color:#fff;text-align:center;font-size:7.5px;letter-spacing:.2px}th,td{border:1px solid #cbd5e1;padding:6px 4px;text-align:center}tbody tr:nth-child(even){background:#f3f6fa}.result{font-weight:bold}.foot{display:flex;justify-content:space-between;align-items:end;margin-top:22px;font-size:9px;color:#64748b}.sign{border-top:1px solid #64748b;padding-top:5px;width:145px;text-align:center;color:#334155}.generated{font-size:8px;color:#64748b;text-align:right;margin-top:12px}
-      @media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}tr{break-inside:avoid}}
-    </style></head><body>
-      <div class="top"><img class="logo" src="${logo}" alt="IKON Logo"><div class="brand"><h1>IKON INSTITUTE</h1><div class="tag">A SYMBOL OF SUCCESS</div><div class="sub">STUDENT ASSIGNMENT PERFORMANCE REPORT</div></div></div>
-      <div class="report-title"><h2>ASSIGNMENT RESULT STATEMENT</h2><p>Paper: <b>${esc(paperTitle)}</b> &nbsp; | &nbsp; Date Range: <b>${esc(dateTitle)}</b></p></div>
-      <div class="student"><div class="field"><b>Student Name</b>${esc(first.name)}</div><div class="field"><b>Registration Number</b>${esc(first.regNo)}</div><div class="field"><b>Course</b>${esc(first.course)}</div></div>
-      <div class="section">CHALLENGE-WISE PERFORMANCE</div><table><thead><tr><th>#</th><th>Date</th><th>Paper</th><th>Challenge ID</th><th>Level 1<br>MCQ</th><th>Level 2<br>Word Find</th><th>Level 3</th><th>Level 4<br>Paheli</th><th>Level 5<br>Define</th><th>Practical</th><th>Grand<br>Total</th><th>%</th><th>Result</th></tr></thead><tbody>${tableRows}</tbody></table>
-      <div class="generated">Generated on: ${esc(new Date().toLocaleString())}</div><div class="foot"><div class="sign">Instructor Signature</div><div class="sign">IKON Management</div></div>
-      <script>window.onload=()=>{const im=document.querySelector('.logo');const go=()=>setTimeout(()=>window.print(),350);if(im.complete)go();else{im.onload=go;im.onerror=go;}};<\/script></body></html>`);
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>IKON Assignment Result - ${esc(reg)}</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;margin:0}.head{background:#142b52;color:#fff;padding:18px 22px;border-radius:8px}.head h1{margin:0;font-size:22px;letter-spacing:1px}.head p{margin:5px 0 0;font-size:11px}.student{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:16px 0}.field{border:1px solid #d9e0eb;padding:9px;border-radius:6px;font-size:11px}.field b{display:block;color:#64748b;font-size:9px;text-transform:uppercase;margin-bottom:4px}.section{font-size:13px;font-weight:bold;margin:14px 0 8px}table{width:100%;border-collapse:collapse;font-size:9px}th{background:#eaf0f8;color:#1e3152;text-align:left}th,td{border:1px solid #cfd7e3;padding:7px 5px}tr:nth-child(even){background:#f8fafc}.note{font-size:9px;color:#64748b;margin-top:18px}.sign{display:flex;justify-content:space-between;margin-top:38px;font-size:10px}.sign span{border-top:1px solid #64748b;padding-top:6px;width:150px;text-align:center}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><div class="head"><h1>IKON INSTITUTE</h1><p>A SYMBOL OF SUCCESS · ASSIGNMENT PERFORMANCE REPORT</p></div><div class="student"><div class="field"><b>Student Name</b>${esc(first.name)}</div><div class="field"><b>Registration Number</b>${esc(first.regNo)}</div><div class="field"><b>Course</b>${esc(first.course)}</div></div><div class="section">LEVEL-WISE PERFORMANCE</div><table><thead><tr><th>#</th><th>Paper</th><th>Challenge ID</th><th>Level 1 MCQ</th><th>Level 2 Word Find</th><th>Level 3 Practical</th><th>Level 4 Paheli</th><th>Level 5 Define</th><th>Practical</th><th>Grand Total</th><th>%</th><th>Result</th></tr></thead><tbody>${tableRows}</tbody></table><div class="note">Level 3 practical task marks are shown as recorded in the Summary. This report is generated from Assignment Marks Summary.</div><div class="sign"><span>Instructor Signature</span><span>IKON Management</span></div><script>window.onload=()=>setTimeout(()=>window.print(),400);<\/script></body></html>`);
     w.document.close();
   }catch(err){alert('PDF Error: '+err.message);}
 };
-
-
-(function(){
-  function hideLegacy(){
-    ['ikonAdminReviewList','ikonLevel5AdminReviewList','ikonLevel5AdminReviewSection'].forEach(function(id){
-      var n=document.getElementById(id); if(!n)return;
-      var box=n.closest('section,article,.admin-section,.admin-card')||n;
-      box.style.display='none';
-    });
-  }
-  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',hideLegacy);
-  else hideLegacy();
-  window.addEventListener('load',hideLegacy);
-})();
