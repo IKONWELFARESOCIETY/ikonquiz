@@ -30970,8 +30970,16 @@ window.submitIkonAssignment = window.submitIkonAssignment;
         if(d.status!=='SUCCESS')throw new Error(d.message||'Admin login failed.');
         adminToken=d.token;pass.value='';window.closeIkonAssignmentAdminLogin();
         var legacyVerify=el('adminVerifyPage');if(legacyVerify)legacyVerify.classList.add('hidden');
-        var panel=el('ikonAssignmentAdminPanel');if(panel){panel.style.display='block';panel.scrollTop=0;}
-        document.body.style.overflow='hidden';
+        // Ensure the destination page exists before closing the login dialog.
+        // Older site HTML may not contain ikonAssignmentAdminPanel; create it
+        // dynamically so successful login can never leave the user on a blank screen.
+        var panel=ensureIkonAdminPanelShell();
+        if(panel){
+          panel.style.display='block';
+          panel.scrollTop=0;
+          panel.setAttribute('aria-hidden','false');
+        }
+        document.body.style.overflow='';
         /* Do not fetch/render every pending submission or Level 5 answer on login.
            That created thousands of review cards and froze the browser. */
         var reviewList=el('ikonAdminReviewList');
@@ -30983,8 +30991,10 @@ window.submitIkonAssignment = window.submitIkonAssignment;
         ['ikonAdminReviewList','ikonLevel5AdminReviewSection'].forEach(function(id){
           var node=el(id);if(node){var section=node.closest('section')||node.parentElement;if(section)section.style.display='none';}
         });
+        // The marks summary is the landing page. Do not call unrelated
+        // leaderboard/review APIs during login; they can stall the transition.
+        ensureIkonSummaryPanel();
         window.loadIkonAdminMarksSummary();
-        if(typeof window.loadIkonAssignmentLeaderboard==='function')window.loadIkonAssignmentLeaderboard();
       })
       .catch(e=>{if(msg)msg.textContent=(e&&e.name==='AbortError')?'Server response mein 15 seconds se zyada lag rahe hain. Apps Script deployment/connection check karein.':e.message;})
       .finally(()=>{if(timeout)clearTimeout(timeout);adminLoginBusy=false;});
@@ -30994,8 +31004,26 @@ window.submitIkonAssignment = window.submitIkonAssignment;
   // Date is printed once in the centred report header, never in student rows.
   var ikonSummaryRows=[];
 
-  function ensureIkonSummaryPanel(){
+  function ensureIkonAdminPanelShell(){
     var panel=el('ikonAssignmentAdminPanel');
+    if(!panel){
+      panel=document.createElement('div');
+      panel.id='ikonAssignmentAdminPanel';
+      panel.style.cssText='display:none;position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#f1f5f9;padding:18px;box-sizing:border-box';
+      panel.innerHTML='<div style="max-width:1500px;margin:0 auto;background:#fff;border-radius:18px;padding:18px;min-height:80vh;box-shadow:0 12px 40px rgba(15,23,42,.16)">'
+        +'<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #e2e8f0;padding-bottom:12px">'
+        +'<div><div style="font-size:24px;font-weight:900;color:#17365f">IKON INSTITUTE</div><div style="font-size:13px;color:#64748b">Assignment Admin · Marks & PDF Reports</div></div>'
+        +'<button type="button" id="ikonAssignmentAdminLogout" style="padding:10px 16px;border:0;border-radius:9px;background:#b91c1c;color:#fff;font-weight:700;cursor:pointer">Close / Logout</button>'
+        +'</div><div id="ikonAdminReviewList" style="display:none"></div><div id="ikonLeaderboardTable" style="display:none"></div></div>';
+      document.body.appendChild(panel);
+      var logout=el('ikonAssignmentAdminLogout');
+      if(logout)logout.addEventListener('click',window.logoutIkonAssignmentAdmin);
+    }
+    return panel;
+  }
+
+  function ensureIkonSummaryPanel(){
+    var panel=ensureIkonAdminPanelShell();
     if(!panel)return null;
     var box=el('ikonAdminMarksSummaryPanel');
     if(!box){
@@ -31029,7 +31057,9 @@ window.submitIkonAssignment = window.submitIkonAssignment;
     var box=ensureIkonSummaryPanel();if(!box)return;
     var status=el('ikonSummaryStatus');
     if(status)status.textContent='Assignment Marks Summary se marks load ho rahe hain...';
-    fetch(SCRIPT_URL+'?action=assignmentAdminMarksSummary&token='+encodeURIComponent(adminToken)+'&_='+Date.now(),{cache:'no-store'})
+    var controller=(typeof AbortController!=='undefined')?new AbortController():null;
+    var timer=controller?setTimeout(function(){controller.abort();},20000):null;
+    fetch(SCRIPT_URL+'?action=assignmentAdminMarksSummary&token='+encodeURIComponent(adminToken)+'&_='+Date.now(),{cache:'no-store',signal:controller?controller.signal:undefined})
       .then(function(r){if(!r.ok)throw new Error('Server response '+r.status);return r.json();})
       .then(function(d){
         if(!d.success)throw new Error(d.message||'Marks Summary load nahi hua.');
@@ -31045,7 +31075,8 @@ window.submitIkonAssignment = window.submitIkonAssignment;
           s.value=pair[1].includes(old)?old:'ALL';
         });
         renderIkonAdminMarksSummary();
-      }).catch(function(err){if(status)status.textContent=err.message;});
+      }).catch(function(err){if(status)status.textContent=(err&&err.name==='AbortError')?'Summary load timeout. Apps Script deployment ya connection check karein.':(err.message||'Summary load failed.');})
+      .finally(function(){if(timer)clearTimeout(timer);});
   };
 
   function getIkonFilteredSummaryRows(){
@@ -31136,7 +31167,14 @@ window.submitIkonAssignment = window.submitIkonAssignment;
     w.document.close();
   };
 
-  window.logoutIkonAssignmentAdmin=function(){adminToken='';var p=el('ikonAssignmentAdminPanel');if(p)p.style.display='none';document.body.style.overflow='';};
+  window.logoutIkonAssignmentAdmin=function(){
+    adminToken='';
+    var p=el('ikonAssignmentAdminPanel');
+    if(p){p.style.display='none';p.setAttribute('aria-hidden','true');}
+    var pass=el('ikonAssignmentAdminPassword');if(pass)pass.value='';
+    var msg=el('ikonAssignmentAdminMessage');if(msg)msg.textContent='';
+    document.body.style.overflow='';
+  };
   var assignmentSubmissions=[];
   window.loadIkonAssignmentReviews=function(){
     var box=el('ikonAdminReviewList');if(!box)return;box.textContent='Loading submissions...';
