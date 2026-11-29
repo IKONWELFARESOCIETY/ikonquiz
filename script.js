@@ -31118,12 +31118,35 @@ window.submitIkonAssignment = window.submitIkonAssignment;
     });
   };
 
+function ikonPdfDateKey(value){
+    var s = String(value == null ? '' : value).trim();
+    if(!s) return '';
+    var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if(m) return m[3] + '-' + ('0'+m[1]).slice(-2) + '-' + ('0'+m[2]).slice(-2);
+    m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if(m) return m[1] + '-' + ('0'+m[2]).slice(-2) + '-' + ('0'+m[3]).slice(-2);
+    m = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})/);
+    if(m) return m[3] + '-' + ('0'+m[2]).slice(-2) + '-' + ('0'+m[1]).slice(-2);
+    return s;
+  }
+
+  function ikonPdfDateLabel(value){
+    var key = ikonPdfDateKey(value);
+    var m = key.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? m[2] + '/' + m[3] + '/' + m[1] : String(value || '');
+  }
+
+  function ikonPdfNumber(value){
+    var n = Number(String(value == null ? '' : value).replace(/,/g,'').trim());
+    return isFinite(n) ? n : 0;
+  }
+
   function getIkonPdfSelectedRows(){
     var date = el('ikonPdfDateSelect') ? el('ikonPdfDateSelect').value : '';
     var paper = el('ikonPdfPaperSelect') ? el('ikonPdfPaperSelect').value : '';
     if(!date || !paper) return [];
     return ikonPdfSummaryRows.filter(function(x){
-      return String(x.date || '').trim() === date &&
+      return String(x.dateKey || ikonPdfDateKey(x.date) || '').trim() === date &&
              String(x.paper || '').trim() === paper;
     });
   }
@@ -31134,7 +31157,9 @@ window.submitIkonAssignment = window.submitIkonAssignment;
     if(!select) return;
     var papers = Array.from(new Set(
       ikonPdfSummaryRows
-        .filter(function(x){ return String(x.date || '').trim() === date; })
+        .filter(function(x){
+          return String(x.dateKey || ikonPdfDateKey(x.date) || '').trim() === date;
+        })
         .map(function(x){ return String(x.paper || '').trim(); })
         .filter(Boolean)
     )).sort();
@@ -31146,23 +31171,28 @@ window.submitIkonAssignment = window.submitIkonAssignment;
 
   function ikonPdfDateHeading(rows){
     var selected = el('ikonPdfDateSelect') ? el('ikonPdfDateSelect').value : '';
-    return selected || (rows.length ? String(rows[0].date || '') : '');
+    if(selected){
+      var option = el('ikonPdfDateSelect').selectedOptions &&
+                   el('ikonPdfDateSelect').selectedOptions[0];
+      return option ? option.textContent : ikonPdfDateLabel(selected);
+    }
+    return rows.length ? ikonPdfDateLabel(rows[0].date) : '';
   }
 
+  // One column per level, showing obtained marks only.
+  // Level 3 is Find Error + Shuffle combined.
   function ikonPdfColumns(){
     return [
       ['Student Name','name'],
       ['Reg No','regNo'],
       ['Course','course'],
       ['Paper','paper'],
-      ['Challenge ID','challengeId'],
-      ['L1 MCQ','l1','l1t'],
-      ['L2 Word Find','l2','l2t'],
-      ['L3 Find Error','l3Find','l3FindTotal'],
-      ['L3 Shuffle','l3Shuffle','l3ShuffleTotal'],
-      ['L4 Paheli','l4','l4t'],
-      ['L5 Define','l5','l5t'],
-      ['Practical','practical','practicalTotal'],
+      ['L1','l1'],
+      ['L2','l2'],
+      ['L3','l3Combined'],
+      ['L4','l4'],
+      ['L5','l5'],
+      ['Practical','practical'],
       ['Grand Total','grand'],
       ['Percentage','percentage'],
       ['Result','result']
@@ -31170,10 +31200,8 @@ window.submitIkonAssignment = window.submitIkonAssignment;
   }
 
   function ikonPdfCell(row, col){
-    if(col.length === 3){
-      var obtained = row[col[1]] == null ? '' : row[col[1]];
-      var total = row[col[2]] == null ? '' : row[col[2]];
-      return String(obtained) + ' / ' + String(total);
+    if(col[1] === 'l3Combined'){
+      return ikonPdfNumber(row.l3Find) + ikonPdfNumber(row.l3Shuffle);
     }
     return row[col[1]] == null ? '' : row[col[1]];
   }
@@ -31200,14 +31228,14 @@ window.submitIkonAssignment = window.submitIkonAssignment;
     }
 
     var rows = getIkonPdfSelectedRows();
-    if(status) status.textContent = rows.length + ' student record(s) found for ' + date + ' · ' + paper + '.';
+    if(status) status.textContent = rows.length + ' student record(s) found for ' + ikonPdfDateHeading(rows) + ' · ' + paper + '.';
     if(!rows.length){
       preview.innerHTML = '<div style="padding:22px;text-align:center;color:#64748b;border:1px dashed #cbd5e1;border-radius:12px">Is Date aur Paper ke liye Assignment Marks Summary mein koi student record nahi mila.</div>';
       return;
     }
 
     var cols = ikonPdfColumns();
-    var table = '<table style="width:100%;min-width:1450px;border-collapse:collapse;font-size:12px">' +
+    var table = '<table style="width:100%;min-width:1100px;border-collapse:collapse;font-size:12px">' +
       '<thead><tr>' + cols.map(function(c){
         return '<th style="position:sticky;top:0;background:#eaf1ff;border:1px solid #cbd5e1;padding:9px;text-align:center">' + c[0] + '</th>';
       }).join('') + '</tr></thead><tbody>' +
@@ -31250,11 +31278,17 @@ window.submitIkonAssignment = window.submitIkonAssignment;
 
       var dateSelect = el('ikonPdfDateSelect');
       if(dateSelect){
-        var dates = Array.from(new Set(
-          ikonPdfSummaryRows.map(function(x){ return String(x.date || '').trim(); }).filter(Boolean)
-        )).sort();
+        // Group every student's timestamp by calendar date (not exact timestamp).
+        var dateMap = {};
+        ikonPdfSummaryRows.forEach(function(x){
+          var key = String(x.dateKey || ikonPdfDateKey(x.date) || '').trim();
+          if(key && !dateMap[key]) dateMap[key] = String(x.dateLabel || ikonPdfDateLabel(x.date) || key);
+        });
+        var dates = Object.keys(dateMap).sort();
         dateSelect.innerHTML = '<option value="">Select Date</option>' +
-          dates.map(function(v){ return '<option value="' + esc(v) + '">' + esc(v) + '</option>'; }).join('');
+          dates.map(function(key){
+            return '<option value="' + esc(key) + '">' + esc(dateMap[key]) + '</option>';
+          }).join('');
       }
 
       var paperSelect = el('ikonPdfPaperSelect');
@@ -31280,6 +31314,7 @@ window.submitIkonAssignment = window.submitIkonAssignment;
 
   window.downloadIkonAdminMarksSummaryPDF = function(){
     var date = el('ikonPdfDateSelect') ? el('ikonPdfDateSelect').value : '';
+    var dateLabel = el('ikonPdfDateSelect') && el('ikonPdfDateSelect').selectedOptions.length ? el('ikonPdfDateSelect').selectedOptions[0].textContent : ikonPdfDateLabel(date);
     var paper = el('ikonPdfPaperSelect') ? el('ikonPdfPaperSelect').value : '';
     var rows = getIkonPdfSelectedRows();
 
@@ -31315,8 +31350,8 @@ window.submitIkonAssignment = window.submitIkonAssignment;
         .head h2{font-size:16px;margin:7px 0 0}
         .date{font-size:25px;font-weight:900;margin-top:12px}
         .paper{text-align:center;font-size:13px;font-weight:700;margin:8px 0 14px}
-        table{width:100%;border-collapse:collapse;font-size:7.2px}
-        th,td{border:1px solid #aebbd0;padding:5px 3px;text-align:center;white-space:nowrap}
+        table{width:100%;border-collapse:collapse;font-size:8.5px}
+        th,td{border:1px solid #aebbd0;padding:6px 4px;text-align:center;white-space:nowrap}
         th{background:#eaf1ff;font-weight:800}
         tr:nth-child(even){background:#f7f9fc}
         @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -31324,7 +31359,7 @@ window.submitIkonAssignment = window.submitIkonAssignment;
       <div class="head">
         <h1>IKON INSTITUTE</h1>
         <h2>ASSIGNMENT RESULT SUMMARY</h2>
-        <div class="date">${esc(date)}</div>
+        <div class="date">${esc(dateLabel)}</div>
       </div>
       <div class="paper">Paper: ${esc(paper)}</div>
       ${table}
