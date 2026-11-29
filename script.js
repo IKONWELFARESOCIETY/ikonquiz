@@ -30946,17 +30946,42 @@ window.submitIkonAssignment = window.submitIkonAssignment;
       .then(r=>{if(!r.ok)throw new Error('Server response error: '+r.status);return r.json();})
       .then(d=>{
         if(d.status!=='SUCCESS')throw new Error(d.message||'Admin login failed.');
-        adminToken=d.token;pass.value='';window.closeIkonAssignmentAdminLogin();
-        var legacyVerify=el('adminVerifyPage');if(legacyVerify)legacyVerify.classList.add('hidden');
-        var panel=el('ikonAssignmentAdminPanel');if(panel){panel.style.display='block';panel.scrollTop=0;}
-        document.body.style.overflow='hidden';
-        /* Do not fetch/render every pending submission or Level 5 answer on login.
-           That created thousands of review cards and froze the browser. */
+        adminToken=d.token;
+        pass.value='';
+        window.closeIkonAssignmentAdminLogin();
+
+        /* Open the ASSIGNMENT PDF / SUBMISSION REVIEW page after successful
+           verification. This is the page reached through 5 logo taps + password. */
+        var legacyVerify=el('adminVerifyPage');
+        if(legacyVerify)legacyVerify.classList.add('hidden');
+
+        var panel=el('ikonAssignmentAdminPanel');
+        if(panel){
+          panel.style.display='block';
+          panel.hidden=false;
+          panel.scrollTop=0;
+        }
+        document.body.style.overflow='';
+
         var reviewList=el('ikonAdminReviewList');
-        if(reviewList){var reviewSection=reviewList.closest('section')||reviewList.parentElement;if(reviewSection)reviewSection.style.display='none';}
-        var level5Section=el('ikonLevel5AdminReviewSection');if(level5Section)level5Section.style.display='none';
-        var leaderboard=el('ikonLeaderboardTable');if(leaderboard)leaderboard.textContent='Admin login successful.';
-        if(typeof window.loadIkonAssignmentLeaderboard==='function')window.loadIkonAssignmentLeaderboard();
+        if(reviewList){
+          var reviewSection=reviewList.closest('section')||reviewList.parentElement;
+          if(reviewSection)reviewSection.style.display='';
+          reviewList.textContent='Assignment PDF submissions load ho rahe hain...';
+        }
+        var level5Section=el('ikonLevel5AdminReviewSection');
+        if(level5Section)level5Section.style.display='';
+
+        /* Load the actual submitted assignment records (PDF/file links),
+           filters and Level 5 review data. Do not replace this page with the
+           student result-PDF flow or leaderboard-only screen. */
+        if(typeof window.loadIkonAssignmentReviews==='function'){
+          window.loadIkonAssignmentReviews();
+        } else if(reviewList){
+          reviewList.textContent='Assignment review page load nahi hua: review function missing.';
+        }
+        var leaderboard=el('ikonLeaderboardTable');
+        if(leaderboard)leaderboard.textContent='Leaderboard ko alag se Load/Refresh karein.';
       })
       .catch(e=>{if(msg)msg.textContent=(e&&e.name==='AbortError')?'Server response mein 15 seconds se zyada lag rahe hain. Apps Script deployment/connection check karein.':e.message;})
       .finally(()=>{if(timeout)clearTimeout(timeout);adminLoginBusy=false;});
@@ -31124,31 +31149,17 @@ window.downloadIkonAssignmentResultPDF = async function(regNo){
   if(!reg){alert('Registration Number missing.');return;}
   const base=typeof SCRIPT_URL!=='undefined'?SCRIPT_URL:'';
   if(!base){alert('Apps Script URL not found.');return;}
-
-  // Open the tab synchronously inside the button click. Opening it after fetch()
-  // is commonly blocked by Chrome's popup blocker.
-  const w=window.open('','_blank');
-  if(!w){alert('PDF tab block ho gaya. Is website ke liye pop-ups allow karke dobara click karein.');return;}
-  w.document.open();
-  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>IKON Assignment Result</title></head><body style="font-family:Arial,sans-serif;padding:40px;text-align:center;color:#17345f"><h2>IKON INSTITUTE</h2><p>Assignment result load ho raha hai...</p></body></html>');
-  w.document.close();
-
   try{
     const res=await fetch(base+'?action=assignmentResultSummary&regNo='+encodeURIComponent(reg)+'&_='+Date.now(),{cache:'no-store'});
-    if(!res.ok) throw new Error('Server error: '+res.status);
     const data=await res.json();
     if(!data.success) throw new Error(data.message||'Result load nahi hua.');
-    if(!Array.isArray(data.rows)||!data.rows.length) throw new Error('Is Registration Number ka result Summary sheet mein nahi mila. Admin se Assignment Marks Summary refresh karwayein.');
+    if(!data.rows||!data.rows.length) throw new Error('Is Registration Number ka result Summary sheet mein nahi mila.');
     const esc=v=>String(v==null||v===''?'--':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const rows=data.rows;
     const first=rows[0];
     const tableRows=rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.paper)}</td><td>${esc(r.challengeId)}</td><td>${esc(r.l1)} / ${esc(r.l1t)}</td><td>${esc(r.l2)} / ${esc(r.l2t)}</td><td>${esc(r.l3)} / ${esc(r.l3t)}</td><td>${esc(r.l4)} / ${esc(r.l4t)}</td><td>${esc(r.l5)} / ${esc(r.l5t)}</td><td>${esc(r.practical)} / ${esc(r.practicalTotal)}</td><td><b>${esc(r.grand)}</b></td><td>${esc(r.percentage)}%</td><td>${esc(r.result)}</td></tr>`).join('');
-    w.document.open();
+    const w=window.open('','_blank'); if(!w) throw new Error('Please allow pop-ups to download PDF.');
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>IKON Assignment Result - ${esc(reg)}</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;margin:0}.head{background:#142b52;color:#fff;padding:18px 22px;border-radius:8px}.head h1{margin:0;font-size:22px;letter-spacing:1px}.head p{margin:5px 0 0;font-size:11px}.student{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:16px 0}.field{border:1px solid #d9e0eb;padding:9px;border-radius:6px;font-size:11px}.field b{display:block;color:#64748b;font-size:9px;text-transform:uppercase;margin-bottom:4px}.section{font-size:13px;font-weight:bold;margin:14px 0 8px}table{width:100%;border-collapse:collapse;font-size:9px}th{background:#eaf0f8;color:#1e3152;text-align:left}th,td{border:1px solid #cfd7e3;padding:7px 5px}tr:nth-child(even){background:#f8fafc}.note{font-size:9px;color:#64748b;margin-top:18px}.sign{display:flex;justify-content:space-between;margin-top:38px;font-size:10px}.sign span{border-top:1px solid #64748b;padding-top:6px;width:150px;text-align:center}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><div class="head"><h1>IKON INSTITUTE</h1><p>A SYMBOL OF SUCCESS · ASSIGNMENT PERFORMANCE REPORT</p></div><div class="student"><div class="field"><b>Student Name</b>${esc(first.name)}</div><div class="field"><b>Registration Number</b>${esc(first.regNo)}</div><div class="field"><b>Course</b>${esc(first.course)}</div></div><div class="section">LEVEL-WISE PERFORMANCE</div><table><thead><tr><th>#</th><th>Paper</th><th>Challenge ID</th><th>Level 1 MCQ</th><th>Level 2 Word Find</th><th>Level 3 Practical</th><th>Level 4 Paheli</th><th>Level 5 Define</th><th>Practical</th><th>Grand Total</th><th>%</th><th>Result</th></tr></thead><tbody>${tableRows}</tbody></table><div class="note">Level 3 practical task marks are shown as recorded in the Summary. This report is generated from Assignment Marks Summary.</div><div class="sign"><span>Instructor Signature</span><span>IKON Management</span></div><script>window.onload=()=>setTimeout(()=>window.print(),400);<\/script></body></html>`);
     w.document.close();
-  }catch(err){
-    const message=String(err&&err.message?err.message:err);
-    try{w.document.open();w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>PDF Error</title></head><body style="font-family:Arial;padding:32px;color:#991b1b"><h2>Assignment PDF load nahi hua</h2><p>'+message.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))+'</p><p>Is tab ko band karke dobara try karein.</p></body></html>');w.document.close();}catch(_){}
-    alert('PDF Error: '+message);
-  }
+  }catch(err){alert('PDF Error: '+err.message);}
 };
