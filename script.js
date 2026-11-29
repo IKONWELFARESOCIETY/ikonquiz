@@ -29607,6 +29607,11 @@ window.openAssignmentPortal = function(){
 
     // Show Assignment Portal as a standalone full-page screen.
     portal.style.display = 'block';
+    // Restore the student access and info panels when the portal is opened again.
+    const accessPanel = document.getElementById('assignmentLoginPanel');
+    const studentInfoPanel = document.getElementById('assignmentStudentInfo');
+    if (accessPanel) accessPanel.style.display = '';
+    if (studentInfoPanel) studentInfoPanel.style.display = '';
     renderIkonAssignmentAccessWaiting();
     startIkonAssignmentAccessPolling();
     portal.style.visibility = 'visible';
@@ -29664,7 +29669,13 @@ window.loadAssignmentsForStudent = function(){
       }
       if(!data.success)throw new Error(data.message||'Student record not found.');
       if(!challengeData.success)throw new Error(challengeData.message||'Weekly challenge load nahi hua.');
-      const login=document.getElementById('assignmentLoginPanel');if(login)login.style.display='none';
+      const login=document.getElementById('assignmentLoginPanel');
+      if(login) login.style.display='none';
+      // Once the student record is verified and the assignment challenge is loaded,
+      // keep the registration and result-download panels out of the active test view.
+      // They are restored only when the Assignment Portal is opened again.
+      const studentAccessInfo=document.getElementById('assignmentStudentInfo');
+      if(studentAccessInfo) studentAccessInfo.style.display='none';
       // Remove only the decorative person/avatar icon from the Assignment Portal student header.
       // Keep the student name, registration number, course and existing layout unchanged.
       if(!document.getElementById('ikonAssignmentStudentIconFix')){
