@@ -30,7 +30,6 @@ let pdfAdminAccess = false;
 //====================================================
 // QUESTION DATA
 //====================================================
-
 let questions = [];
 let answers = [];
 let currentQuestion = 0;
@@ -56,7 +55,6 @@ let submitReason = "Manual Submit";
 //====================================================
 // SECURITY
 //====================================================
-
 let focusWarnings = 0;
 
 const MAX_FOCUS_WARNING = 3;
