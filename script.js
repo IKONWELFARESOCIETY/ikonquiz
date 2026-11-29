@@ -6805,11 +6805,15 @@ function backToResultList(){
 }
 //====================================================
 // IKON LOGO SECRET ACCESS
-// 3 taps = existing normal admin verification
-// 5 taps = Assignment PDF download/admin page
-// Decide only after the user pauses, so tap 3 does not steal a 5-tap sequence.
+// 3 taps = EXISTING normal admin verification (preserved)
+// 5 taps = Assignment PDF/Admin page login (added)
+// 3-tap action is delayed briefly so a 5-tap sequence can
+// complete without triggering the existing 3-tap flow first.
+//====================================================
+
 let ikonTapCount = 0;
 let ikonTapTimer = null;
+let ikonThreeTapPending = null;
 
 document.addEventListener("DOMContentLoaded", function(){
     const logo = document.getElementById("ikonLogo");
@@ -6818,31 +6822,50 @@ document.addEventListener("DOMContentLoaded", function(){
 
     logo.addEventListener("click", function(){
         ikonTapCount++;
-        if(ikonTapTimer) clearTimeout(ikonTapTimer);
+        clearTimeout(ikonTapTimer);
+
+        // A fourth tap means this is not the 3-tap action.
+        if(ikonTapCount === 4 && ikonThreeTapPending){
+            clearTimeout(ikonThreeTapPending);
+            ikonThreeTapPending = null;
+        }
+
+        if(ikonTapCount === 3){
+            // Preserve the existing 3-tap admin verification.
+            ikonThreeTapPending = setTimeout(function(){
+                if(ikonTapCount === 3){
+                    ikonTapCount = 0;
+                    ikonThreeTapPending = null;
+                    if(typeof openAdminVerify === "function") openAdminVerify();
+                }
+            }, 750);
+        }
 
         if(ikonTapCount === 5){
             ikonTapCount = 0;
-            ikonTapTimer = null;
+            clearTimeout(ikonTapTimer);
+            if(ikonThreeTapPending) clearTimeout(ikonThreeTapPending);
+            ikonThreeTapPending = null;
             if(typeof window.openIkonAssignmentAdminLogin === "function"){
                 window.openIkonAssignmentAdminLogin();
             } else {
-                alert("Assignment PDF login function load nahi hua. Page refresh karke dobara try karein.");
+                alert("Assignment PDF login page nahi mila. Script load check karein.");
             }
             return;
         }
 
-        // 3 taps remain available, but only fire after the sequence pauses.
         ikonTapTimer = setTimeout(function(){
-            const completedTaps = ikonTapCount;
             ikonTapCount = 0;
-            ikonTapTimer = null;
-            if(completedTaps === 3 && typeof openAdminVerify === "function"){
-                openAdminVerify();
+            if(ikonThreeTapPending){
+                clearTimeout(ikonThreeTapPending);
+                ikonThreeTapPending = null;
             }
         }, 1800);
     });
 });
 
+
+//====================================================
 // OPEN ADMIN VERIFICATION
 //====================================================
 
@@ -30930,54 +30953,8 @@ window.submitIkonAssignment = window.submitIkonAssignment;
   var adminToken='';
   function el(id){return document.getElementById(id);}
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-  function ensureAssignmentLoginUI(){
-    var box=el('ikonAssignmentAdminLogin');
-    if(!box){
-      box=document.createElement('div');
-      box.id='ikonAssignmentAdminLogin';
-      box.style.cssText='position:fixed;inset:0;z-index:999999;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(10,20,40,.72)';
-      box.innerHTML='<div style="width:min(420px,100%);background:#fff;border-radius:18px;padding:26px;box-shadow:0 20px 70px rgba(0,0,0,.28);font-family:Arial,sans-serif"><h2 style="margin:0 0 8px;color:#17365f">IKON Assignment PDF Admin</h2><p style="margin:0 0 18px;color:#64748b">Admin password enter karein</p><input id="ikonAssignmentAdminPassword" type="password" autocomplete="current-password" placeholder="Admin password" style="width:100%;box-sizing:border-box;padding:13px;border:1px solid #cbd5e1;border-radius:9px;font-size:16px"><p id="ikonAssignmentAdminMessage" style="min-height:22px;color:#b42318;font-size:13px"></p><div style="display:flex;gap:10px"><button type="button" onclick="loginIkonAssignmentAdmin()" style="flex:1;padding:12px;border:0;border-radius:9px;background:#17365f;color:#fff;font-weight:700">VERIFY & OPEN</button><button type="button" onclick="closeIkonAssignmentAdminLogin()" style="padding:12px;border:1px solid #cbd5e1;border-radius:9px;background:#fff">CLOSE</button></div></div>';
-      document.body.appendChild(box);
-    }
-    return box;
-  }
-  function ensureAssignmentAdminPanel(){
-    var panel=el('ikonAssignmentAdminPanel');
-    if(!panel){
-      panel=document.createElement('div');
-      panel.id='ikonAssignmentAdminPanel';
-      panel.style.cssText='display:none;position:fixed;inset:0;z-index:999998;overflow:auto;background:#f3f6fb;padding:clamp(12px,3vw,28px);box-sizing:border-box;font-family:Arial,sans-serif;color:#17233b';
-      panel.innerHTML='<div style="max-width:1200px;margin:0 auto;background:#fff;border-radius:18px;padding:clamp(16px,3vw,28px);box-shadow:0 12px 40px rgba(15,23,42,.12)"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h1 style="margin:0;color:#17365f">IKON ASSIGNMENT PDF DOWNLOAD</h1><p style="margin:6px 0;color:#64748b">Paper-wise submissions aur assignment performance reports</p></div><button type="button" onclick="logoutIkonAssignmentAdmin()" style="padding:10px 16px;border:0;border-radius:9px;background:#b42318;color:white;font-weight:700">LOGOUT</button></div><hr style="border:0;border-top:1px solid #e2e8f0;margin:20px 0"><h2 style="font-size:18px">Submission PDF</h2><div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0"><select id="ikonAdminPaperFilter" style="padding:11px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Papers</option></select><select id="ikonAdminCourseFilter" style="padding:11px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Courses</option></select><select id="ikonAdminLevelFilter" style="padding:11px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Levels</option><option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option><option value="4">Level 4</option><option value="5">Level 5</option></select><button type="button" onclick="downloadIkonSubmissionPaperPDF()" style="padding:11px 16px;border:0;border-radius:8px;background:#17365f;color:#fff;font-weight:700">DOWNLOAD SUBMISSION PDF</button></div><p id="ikonAssignmentPDFStatus" style="color:#64748b">Loading assignment records...</p><section style="display:none"><div id="ikonAdminReviewList"></div></section><hr style="border:0;border-top:1px solid #e2e8f0;margin:24px 0"><h2 style="font-size:18px">Student Performance / Leaderboard PDF</h2><div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0"><select id="ikonLeaderboardPaper" style="padding:11px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Papers</option></select><select id="ikonLeaderboardCourse" style="padding:11px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Courses</option></select><select id="ikonLeaderboardLimit" style="padding:11px;border:1px solid #cbd5e1;border-radius:8px"><option value="">All Students</option><option value="10">Top 10</option><option value="20">Top 20</option></select><button type="button" onclick="loadIkonAssignmentLeaderboard()" style="padding:11px 16px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-weight:700">LOAD REPORT</button><button type="button" onclick="downloadIkonLeaderboardPDF()" style="padding:11px 16px;border:0;border-radius:8px;background:#17365f;color:#fff;font-weight:700">DOWNLOAD LEADERBOARD PDF</button></div><div id="ikonLeaderboardPrintArea"><div id="ikonLeaderboardTable">Choose filters and load report.</div></div></div>';
-      document.body.appendChild(panel);
-    }
-    return panel;
-  }
-  function populateSelect(select, values, firstLabel){
-    if(!select) return;
-    var old=select.value||'ALL';
-    select.innerHTML='<option value="ALL">'+firstLabel+'</option>'+(values||[]).map(function(v){return '<option value="'+esc(v)+'">'+esc(v)+'</option>';}).join('');
-    select.value=(values||[]).indexOf(old)>=0?old:'ALL';
-  }
-  window.openIkonAssignmentAdminLogin=function(){var x=ensureAssignmentLoginUI();x.style.display='flex';var p=el('ikonAssignmentAdminPassword');if(p){p.value='';setTimeout(function(){p.focus();},80);}var m=el('ikonAssignmentAdminMessage');if(m)m.textContent='';};
+  window.openIkonAssignmentAdminLogin=function(){var x=el('ikonAssignmentAdminLogin');if(x)x.style.display='flex';};
   window.closeIkonAssignmentAdminLogin=function(){var x=el('ikonAssignmentAdminLogin');if(x)x.style.display='none';};
-  var assignmentSubmissions=[];
-  window.loadIkonAssignmentPDFData=function(){
-    var status=el('ikonAssignmentPDFStatus');
-    if(status)status.textContent='Loading assignment records...';
-    return fetch(SCRIPT_URL+'?action=assignmentAdminList&token='+encodeURIComponent(adminToken)+'&_='+Date.now(),{cache:'no-store'})
-      .then(function(r){if(!r.ok)throw new Error('Server response error: '+r.status);return r.json();})
-      .then(function(d){
-        if(!d.success)throw new Error(d.message||'Assignment records load nahi hue.');
-        assignmentSubmissions=d.submissions||[];
-        populateSelect(el('ikonAdminPaperFilter'),d.papers||[],'All Papers');
-        populateSelect(el('ikonAdminCourseFilter'),d.courses||[],'All Courses');
-        populateSelect(el('ikonLeaderboardPaper'),d.papers||[],'All Papers');
-        populateSelect(el('ikonLeaderboardCourse'),d.courses||[],'All Courses');
-        if(status)status.textContent='Records loaded: '+assignmentSubmissions.length+' submissions. Ab PDF download kar sakte hain.';
-        return d;
-      })
-      .catch(function(e){if(status)status.textContent='Record loading error: '+e.message;throw e;});
-  };
   var adminLoginBusy=false;
   window.loginIkonAssignmentAdmin=function(){
     var pass=el('ikonAssignmentAdminPassword'),msg=el('ikonAssignmentAdminMessage');
@@ -30991,35 +30968,86 @@ window.submitIkonAssignment = window.submitIkonAssignment;
       .then(r=>{if(!r.ok)throw new Error('Server response error: '+r.status);return r.json();})
       .then(d=>{
         if(d.status!=='SUCCESS')throw new Error(d.message||'Admin login failed.');
-        if(!d.token)throw new Error('Server ne admin token return nahi kiya. Apps Script deployment check karein.');
-        adminToken=d.token;
-        pass.value='';
-        window.closeIkonAssignmentAdminLogin();
-
-        // Hide all login/verification/result surfaces before opening the assignment PDF page.
-        ['loginPage','adminVerifyPage','resultVerifyPage','studentResultPage'].forEach(function(id){
-          var node=el(id);
-          if(node){node.classList.add('hidden');node.style.setProperty('display','none','important');}
-        });
-
-        var panel=ensureAssignmentAdminPanel();
-        panel.classList.remove('hidden');
-        panel.style.display='block';
-        panel.scrollTop=0;
+        adminToken=d.token;pass.value='';window.closeIkonAssignmentAdminLogin();
+        var legacyVerify=el('adminVerifyPage');if(legacyVerify)legacyVerify.classList.add('hidden');
+        var panel=el('ikonAssignmentAdminPanel');if(panel){panel.style.display='block';panel.scrollTop=0;}
         document.body.style.overflow='hidden';
-
-        var status=el('ikonAssignmentPDFStatus');
-        if(status)status.textContent='Password verified. Assignment PDF page opening...';
-        window.loadIkonAssignmentPDFData().then(function(){
-          if(typeof window.loadIkonAssignmentLeaderboard==='function')window.loadIkonAssignmentLeaderboard();
-        }).catch(function(err){
-          if(status)status.textContent='Page open hai, lekin records load nahi hue: '+err.message;
+        /* Do not fetch/render every pending submission or Level 5 answer on login.
+           That created thousands of review cards and froze the browser. */
+        var reviewList=el('ikonAdminReviewList');
+        if(reviewList){var reviewSection=reviewList.closest('section')||reviewList.parentElement;if(reviewSection)reviewSection.style.display='none';}
+        var level5Section=el('ikonLevel5AdminReviewSection');if(level5Section)level5Section.style.display='none';
+        var leaderboard=el('ikonLeaderboardTable');if(leaderboard)leaderboard.textContent='Admin login successful.';
+        /* Marks are read only from the Google Sheet "Assignment Marks Summary".
+           Hide the old manual-mark submission review forms on this page. */
+        ['ikonAdminReviewList','ikonLevel5AdminReviewSection'].forEach(function(id){
+          var node=el(id);if(node){var section=node.closest('section')||node.parentElement;if(section)section.style.display='none';}
         });
+        window.loadIkonAdminMarksSummary();
+        if(typeof window.loadIkonAssignmentLeaderboard==='function')window.loadIkonAssignmentLeaderboard();
       })
       .catch(e=>{if(msg)msg.textContent=(e&&e.name==='AbortError')?'Server response mein 15 seconds se zyada lag rahe hain. Apps Script deployment/connection check karein.':e.message;})
       .finally(()=>{if(timeout)clearTimeout(timeout);adminLoginBusy=false;});
   };
-  window.logoutIkonAssignmentAdmin=function(){adminToken='';var p=el('ikonAssignmentAdminPanel');if(p)p.style.display='none';document.body.style.overflow='';var login=el('loginPage');if(login){login.classList.remove('hidden');login.style.removeProperty('display');}};
+
+  // Assignment PDF page: marks are displayed from the Marks Summary sheet only.
+  var ikonSummaryRows=[];
+  function ensureIkonSummaryPanel(){
+    var panel=el('ikonAssignmentAdminPanel');
+    if(!panel)return null;
+    var box=el('ikonAdminMarksSummaryPanel');
+    if(!box){
+      box=document.createElement('section');box.id='ikonAdminMarksSummaryPanel';
+      box.style.cssText='display:block;margin:18px 0;padding:18px;background:#fff;border:1px solid #d7e2f3;border-radius:16px;color:#17365f';
+      box.innerHTML='<h2 style="margin:0 0 6px">Assignment Marks Summary</h2><p style="margin:0 0 14px;color:#64748b">Marks Google Sheet ke “Assignment Marks Summary” tab se read-only load hote hain. Yahan marks edit nahi honge.</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px"><select id="ikonSummaryPaperFilter" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Papers</option></select><select id="ikonSummaryCourseFilter" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Courses</option></select><button type="button" id="ikonSummaryReload" style="padding:10px 16px;border:0;border-radius:8px;background:#1d5fbf;color:#fff;font-weight:700">Refresh Summary</button><button type="button" id="ikonSummaryPDF" style="padding:10px 16px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-weight:700">Download PDF</button></div><div id="ikonSummaryStatus" style="margin:8px 0;color:#475569">Loading marks...</div><div id="ikonSummaryTableWrap" style="overflow:auto"></div>';
+      var first=panel.querySelector('#ikonAdminReviewList');
+      if(first){var section=first.closest('section')||first.parentElement;panel.insertBefore(box,section);}
+      else panel.insertBefore(box,panel.firstChild);
+      el('ikonSummaryReload').addEventListener('click',window.loadIkonAdminMarksSummary);
+      el('ikonSummaryPDF').addEventListener('click',window.downloadIkonAdminMarksSummaryPDF);
+      el('ikonSummaryPaperFilter').addEventListener('change',renderIkonAdminMarksSummary);
+      el('ikonSummaryCourseFilter').addEventListener('change',renderIkonAdminMarksSummary);
+    }
+    return box;
+  }
+  window.loadIkonAdminMarksSummary=function(){
+    var box=ensureIkonSummaryPanel();if(!box)return;
+    var status=el('ikonSummaryStatus');if(status)status.textContent='Assignment Marks Summary se marks load ho rahe hain...';
+    fetch(SCRIPT_URL+'?action=assignmentAdminMarksSummary&token='+encodeURIComponent(adminToken)+'&_='+Date.now(),{cache:'no-store'})
+      .then(function(r){if(!r.ok)throw new Error('Server response '+r.status);return r.json();})
+      .then(function(d){
+        if(!d.success)throw new Error(d.message||'Marks Summary load nahi hua.');
+        ikonSummaryRows=d.rows||[];
+        [['ikonSummaryPaperFilter',d.papers||[]],['ikonSummaryCourseFilter',d.courses||[]]].forEach(function(pair){
+          var s=el(pair[0]),old=s.value||'ALL';s.innerHTML='<option value="ALL">All '+(pair[0].indexOf('Paper')>=0?'Papers':'Courses')+'</option>'+pair[1].map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');
+          s.value=pair[1].includes(old)?old:'ALL';
+        });
+        renderIkonAdminMarksSummary();
+      }).catch(function(err){if(status)status.textContent=err.message;});
+  };
+  function renderIkonAdminMarksSummary(){
+    var wrap=el('ikonSummaryTableWrap'),status=el('ikonSummaryStatus');if(!wrap)return;
+    var paper=el('ikonSummaryPaperFilter').value,course=el('ikonSummaryCourseFilter').value;
+    var rows=ikonSummaryRows.filter(x=>(paper==='ALL'||x.paper===paper)&&(course==='ALL'||x.course===course));
+    if(status)status.textContent=rows.length+' summary record(s) · Source: Assignment Marks Summary';
+    if(!rows.length){wrap.innerHTML='<p>No marks summary records found for selected filter.</p>';return;}
+    var cols=[['Student','name'],['Reg No','regNo'],['Course','course'],['Paper','paper'],['Challenge','challengeId'],['L1','l1'],['L2','l2'],['L3','l3'],['L4','l4'],['L5 Define','l5'],['Practical','practical'],['Grand Total','grand'],['Percentage','percentage'],['Result','result']];
+    wrap.innerHTML='<table style="width:100%;border-collapse:collapse;min-width:1100px;font-size:13px"><thead><tr>'+cols.map(c=>'<th style="position:sticky;top:0;background:#eaf1ff;border:1px solid #cbd5e1;padding:9px;text-align:left">'+c[0]+'</th>').join('')+'</tr></thead><tbody>'+rows.map(x=>'<tr>'+cols.map(c=>'<td style="border:1px solid #dbe3ef;padding:8px;white-space:nowrap">'+esc(x[c[1]]==null?'':x[c[1]])+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+  }
+  window.downloadIkonAdminMarksSummaryPDF=function(){
+    var paper=el('ikonSummaryPaperFilter')?el('ikonSummaryPaperFilter').value:'ALL';
+    var course=el('ikonSummaryCourseFilter')?el('ikonSummaryCourseFilter').value:'ALL';
+    var rows=ikonSummaryRows.filter(x=>(paper==='ALL'||x.paper===paper)&&(course==='ALL'||x.course===course));
+    if(!rows.length){alert('PDF ke liye summary record nahi mila.');return;}
+    var cols=[['Student','name'],['Reg No','regNo'],['Course','course'],['Paper','paper'],['Challenge','challengeId'],['L1','l1'],['L2','l2'],['L3','l3'],['L4','l4'],['L5 Define','l5'],['Practical','practical'],['Grand Total','grand'],['Percentage','percentage'],['Result','result']];
+    var html='<table><thead><tr>'+cols.map(c=>'<th>'+c[0]+'</th>').join('')+'</tr></thead><tbody>'+rows.map(x=>'<tr>'+cols.map(c=>'<td>'+esc(x[c[1]]==null?'':x[c[1]])+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+    var w=window.open('','_blank');if(!w){alert('Popup allow karein.');return;}
+    w.document.write('<!doctype html><html><head><title>IKON Assignment Marks Summary</title><style>body{font:12px Arial;padding:20px;color:#17233b}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left}th{background:#eaf1ff}</style></head><body><h1>IKON INSTITUTE</h1><h2>ASSIGNMENT MARKS SUMMARY</h2>'+html+'<p>Generated: '+new Date().toLocaleString()+'</p><script>window.onload=function(){window.print();};<\/script></body></html>');
+    w.document.close();
+  };
+
+  window.logoutIkonAssignmentAdmin=function(){adminToken='';var p=el('ikonAssignmentAdminPanel');if(p)p.style.display='none';document.body.style.overflow='';};
+  var assignmentSubmissions=[];
   window.loadIkonAssignmentReviews=function(){
     var box=el('ikonAdminReviewList');if(!box)return;box.textContent='Loading submissions...';
     fetch(SCRIPT_URL+'?action=assignmentAdminList&token='+encodeURIComponent(adminToken)+'&_='+Date.now(),{cache:'no-store'})
@@ -31102,10 +31130,6 @@ window.submitIkonAssignment = window.submitIkonAssignment;
       }).catch(e=>{box.textContent=e.message;});
   };
   window.downloadIkonSubmissionPaperPDF=function(){
-    if(!assignmentSubmissions.length){
-      window.loadIkonAssignmentPDFData().then(function(){window.downloadIkonSubmissionPaperPDF();}).catch(function(e){alert('PDF data load error: '+e.message);});
-      return;
-    }
     var paper=el('ikonAdminPaperFilter')?el('ikonAdminPaperFilter').value:'ALL';
     var course=el('ikonAdminCourseFilter')?el('ikonAdminCourseFilter').value:'ALL';
     var level=el('ikonAdminLevelFilter')?el('ikonAdminLevelFilter').value:'ALL';
@@ -31130,11 +31154,6 @@ window.submitIkonAssignment = window.submitIkonAssignment;
     var w=window.open('','_blank');if(!w){alert('PDF print window blocked. Please allow popups.');return;}
     w.document.write('<!doctype html><html><head><title>IKON Student Leaderboard</title><style>body{font-family:Arial;padding:24px;color:#17233b}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:9px;text-align:left}th{background:#eaf1ff}small{display:block;color:#64748b;font-size:10px}</style></head><body><h1>IKON INSTITUTE</h1><h2>3-LEVEL ASSIGNMENT PERFORMANCE</h2>'+area.innerHTML+'<p>Generated: '+new Date().toLocaleString()+'</p><script>window.onload=function(){window.print();};<\/script></body></html>');w.document.close();
   };
-  document.addEventListener('keydown',function(e){
-    if(e.key==='Enter' && el('ikonAssignmentAdminLogin') && el('ikonAssignmentAdminLogin').style.display==='flex'){
-      e.preventDefault();window.loginIkonAssignmentAdmin();
-    }
-  });
   // The shared IKON logo handler above owns the 3-tap and 5-tap
   // sequences. Keep the assignment login and PDF/report functions here.
 })();
