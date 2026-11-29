@@ -30,6 +30,7 @@ let pdfAdminAccess = false;
 //====================================================
 // QUESTION DATA
 //====================================================
+
 let questions = [];
 let answers = [];
 let currentQuestion = 0;
@@ -55,6 +56,7 @@ let submitReason = "Manual Submit";
 //====================================================
 // SECURITY
 //====================================================
+
 let focusWarnings = 0;
 
 const MAX_FOCUS_WARNING = 3;
@@ -29496,6 +29498,66 @@ function applyMarksheetResultStyle(root, grade, result){
 })();
 
 //====================================================
+// ASSIGNMENT ACCESS: Settings!B26
+//====================================================
+let ikonAssignmentAccessTimer = null;
+let ikonAssignmentIsEnabled = false;
+
+function renderIkonAssignmentAccessWaiting() {
+    const login = document.getElementById('assignmentLoginPanel');
+    const list = document.getElementById('assignmentList');
+    const status = document.getElementById('assignmentStatus');
+    let waiting = document.getElementById('ikonAssignmentWaiting');
+
+    if (!waiting) {
+        waiting = document.createElement('div');
+        waiting.id = 'ikonAssignmentWaiting';
+        waiting.style.cssText = 'max-width:620px;margin:8vh auto;padding:42px 24px;text-align:center;background:#fff;border-radius:18px;box-shadow:0 10px 35px rgba(20,40,80,.10);font-size:18px;';
+        waiting.innerHTML = '<div style="font-size:48px;margin-bottom:14px;">⏳</div><h2 style="margin:0 0 10px;">Assignment will be available soon</h2><p style="margin:0;color:#64748b;">Please wait. IKON Institute will open the assignment shortly.</p>';
+        const portal = document.getElementById('assignmentPortal');
+        if (portal) portal.insertBefore(waiting, portal.firstChild);
+    }
+    waiting.style.display = 'block';
+    if (login) login.style.display = 'none';
+    if (list) list.style.display = 'none';
+    if (status) status.textContent = '';
+}
+
+function renderIkonAssignmentAccessOpen() {
+    const waiting = document.getElementById('ikonAssignmentWaiting');
+    const login = document.getElementById('assignmentLoginPanel');
+    const list = document.getElementById('assignmentList');
+    if (waiting) waiting.style.display = 'none';
+    if (login) login.style.display = '';
+    if (list) list.style.display = '';
+}
+
+function checkIkonAssignmentAccess() {
+    return fetch(SCRIPT_URL + '?action=assignmentAccessStatus&_=' + Date.now(), {cache:'no-store'})
+      .then(r => r.json())
+      .then(data => {
+          ikonAssignmentIsEnabled = !!(data && data.enabled && data.status === 'ON');
+          if (ikonAssignmentIsEnabled) {
+              renderIkonAssignmentAccessOpen();
+          } else {
+              renderIkonAssignmentAccessWaiting();
+          }
+          return ikonAssignmentIsEnabled;
+      })
+      .catch(() => {
+          ikonAssignmentIsEnabled = false;
+          renderIkonAssignmentAccessWaiting();
+          return false;
+      });
+}
+
+function startIkonAssignmentAccessPolling() {
+    if (ikonAssignmentAccessTimer) clearInterval(ikonAssignmentAccessTimer);
+    checkIkonAssignmentAccess();
+    ikonAssignmentAccessTimer = setInterval(checkIkonAssignmentAccess, 5000);
+}
+
+//====================================================
 // IKON ASSIGNMENT PORTAL - FIXED GLOBAL FUNCTIONS
 //====================================================
 window.openAssignmentPortal = function(){
@@ -29517,6 +29579,8 @@ window.openAssignmentPortal = function(){
 
     // Show Assignment Portal as a standalone full-page screen.
     portal.style.display = 'block';
+    renderIkonAssignmentAccessWaiting();
+    startIkonAssignmentAccessPolling();
     portal.style.visibility = 'visible';
     portal.style.width = '100%';
     portal.style.maxWidth = 'none';
@@ -29531,6 +29595,10 @@ window.openAssignmentPortal = function(){
 };
 
 window.closeAssignmentPortal = function(){
+    if (ikonAssignmentAccessTimer) {
+        clearInterval(ikonAssignmentAccessTimer);
+        ikonAssignmentAccessTimer = null;
+    }
     const portal = document.getElementById('assignmentPortal');
     if(portal) portal.style.display = 'none';
 
@@ -29546,6 +29614,11 @@ window.closeAssignmentPortal = function(){
 };
 
 window.loadAssignmentsForStudent = function(){
+    if (!ikonAssignmentIsEnabled) {
+        checkIkonAssignmentAccess();
+        renderIkonAssignmentAccessWaiting();
+        return;
+    }
     const input=document.getElementById('assignmentRegNo');
     const reg=(input&&input.value?input.value:'').trim().toUpperCase();
     const status=document.getElementById('assignmentStatus');
@@ -29556,6 +29629,11 @@ window.loadAssignmentsForStudent = function(){
       fetch(base+'?action=assignmentList&regNo='+encodeURIComponent(reg)+'&_='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('Server error '+r.status);return r.json();}),
       fetch(base+'?action=assignmentChallenge&regNo='+encodeURIComponent(reg)+'&_='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('Server error '+r.status);return r.json();})
     ]).then(([data,challengeData])=>{
+      if ((data && data.status === 'ASSIGNMENT_WAITING') || (challengeData && challengeData.status === 'ASSIGNMENT_WAITING')) {
+        ikonAssignmentIsEnabled = false;
+        renderIkonAssignmentAccessWaiting();
+        return;
+      }
       if(!data.success)throw new Error(data.message||'Student record not found.');
       if(!challengeData.success)throw new Error(challengeData.message||'Weekly challenge load nahi hua.');
       const login=document.getElementById('assignmentLoginPanel');if(login)login.style.display='none';
@@ -29589,6 +29667,12 @@ window.loadAssignmentsForStudent = function(){
         const p=document.createElement('p');
         p.textContent='Course: '+(data.course||'');
         info.append(h,p);
+        const pdfBtn=document.createElement('button');
+        pdfBtn.type='button';
+        pdfBtn.textContent='Download A4 Result PDF';
+        pdfBtn.style.cssText='margin-top:10px;padding:10px 16px;border:0;border-radius:8px;background:#17345f;color:#fff;font-weight:700;cursor:pointer';
+        pdfBtn.addEventListener('click',()=>window.downloadIkonAssignmentResultPDF(data.regNo||reg));
+        info.appendChild(pdfBtn);
       }
       const list=document.getElementById('assignmentList');if(!list)throw new Error('Assignment list container not found.');
       list.innerHTML='';
@@ -29699,10 +29783,12 @@ function isIkonPracticalUploaded(a) {
 
 function level3DoneForDesign(practical, progress) {
   const tasks = Array.isArray(practical) ? practical : [];
-  const allAssignedApproved = tasks.length === 0 || tasks.every(a =>
-    String(a.status || '').trim().toUpperCase() === 'APPROVED'
+  // Unlock after every assigned practical has a submitted file; admin marks
+  // and review can be completed later in the evening.
+  const allAssignedSubmitted = tasks.length === 0 || tasks.every(a =>
+    a.uploaded === true || ['UNDER REVIEW','PENDING REVIEW','APPROVED'].includes(String(a.status || '').trim().toUpperCase())
   );
-  return !!(progress && progress.level3Complete) && allAssignedApproved;
+  return !!(progress && progress.level3FindErrorComplete && progress.level3ShuffleComplete) && allAssignedSubmitted;
 }
 
 function renderIkonCompletedChallengeLeaderboard(ch,reg,container){
@@ -29772,9 +29858,18 @@ function renderIkonCompletedChallengeLeaderboard(ch,reg,container){
     });
     if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='Is paper/challenge ke students abhi assign nahi hue.';tr.appendChild(td);tbody.appendChild(tr);}
     table.appendChild(tbody);tableWrap.appendChild(table);panel.appendChild(tableWrap);
-    const note=document.createElement('p');note.className='ikon-final-score-note';note.textContent='Same paper + same Challenge ID ke sabhi assigned students. Total 45 marks mein se hai: MCQ 10, Word Find 10, Quick Fix 5, Shuffle 10 aur Error Find 10. Practical Upload (40) aur Define (15) ke admin marks include nahi hain.';
+    const note=document.createElement('p');note.className='ikon-final-score-note';note.textContent='Same paper + same Challenge ID ke sabhi assigned students. Total 45 marks mein se hai: MCQ 10, Word Find 10, Find Error 5, Shuffle 10 aur Paheli 10. Practical Upload (40) aur Define (15) ke admin marks include nahi hain.';
     panel.appendChild(note);
-  }).catch(err=>{panel.remove();console.error('Weekly leaderboard:',err);});
+  }).catch(err=>{
+    console.error('Weekly leaderboard:',err);
+    status.textContent='Leaderboard load error: '+String(err && err.message || err)+'. Page refresh karke dobara try karein.';
+    status.style.cssText='display:block;color:#fee2e2;background:rgba(127,29,29,.35);padding:12px;border-radius:10px;font-weight:800;line-height:1.5';
+    const retry=document.createElement('button');
+    retry.type='button';retry.textContent='RETRY LEADERBOARD';retry.className='ikon-final-back';
+    retry.onclick=()=>{panel.remove();renderIkonCompletedChallengeLeaderboard(ch,reg,container);};
+    panel.appendChild(retry);
+    if(!panel.isConnected) container.appendChild(panel);
+  });
 }
 function renderIkonWeeklyChallenge(ch,allPractical,reg,container){
   const challengeKey=String(ch.paper||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'')+'||'+String(ch.challengeId||'').trim().toUpperCase();
@@ -29788,11 +29883,11 @@ function renderIkonWeeklyChallenge(ch,allPractical,reg,container){
     String(a.challengeId||'').trim().toUpperCase()===String(ch.challengeId||'').trim().toUpperCase() &&
     ikonAssignmentSamePaper(a.paper,ch.paper)
   );
-  // Only the number of practical tasks assigned in Assignment Record is required.
-  // Each assigned task must have an admin APPROVED status before final leaderboard.
+  // Practical upload completion is based on file submission, not admin review.
+  // PENDING / UNDER REVIEW / SUBMITTED / APPROVED all mean the student has uploaded.
   const practicalDone=Array.isArray(practicalForChallenge) &&
     new Set(practicalForChallenge.map(a=>String(a.id||'').trim())).size===practicalForChallenge.length &&
-    practicalForChallenge.every(a=>String(a.status||'').trim().toUpperCase()==='APPROVED');
+    practicalForChallenge.every(a=>['PENDING','PENDING_REVIEW','UNDER REVIEW','SUBMITTED','APPROVED'].includes(String(a.status||'').trim().toUpperCase()));
   const quickFixDone=!!progressState.level3Complete;
   const level3CompleteForGate=quickFixDone && practicalDone;
   const level5Submitted=!!(progressState.level5Complete||progressState.level5Pending);
@@ -29809,7 +29904,48 @@ function renderIkonWeeklyChallenge(ch,allPractical,reg,container){
 
 if(!document.getElementById('ikon-weekly-readable-levels')){
  const st=document.createElement('style');st.id='ikon-weekly-readable-levels';
- st.textContent='.ikon-weekly-shell .ikon-level-panel h4{font-size:clamp(19px,2.4vw,23px)!important;line-height:1.4!important}.ikon-weekly-shell .ikon-level-panel p,.ikon-weekly-shell .ikon-mcq-question,.ikon-weekly-shell .ikon-mcq-question label{font-size:16px!important;line-height:1.6!important}.ikon-weekly-shell .ikon-mcq-question>p{font-size:18px!important;font-weight:800!important;line-height:1.55!important}.ikon-quickfix-form input{font-size:16px!important;min-height:48px!important}@media(max-width:600px){.ikon-weekly-shell .ikon-level-panel{padding:15px!important}.ikon-quickfix-form input{font-size:16px!important}}';document.head.appendChild(st);
+ st.textContent=`
+/* GLOBAL LEVEL READABILITY */
+.ikon-weekly-shell .ikon-level-panel h4{font-size:clamp(21px,2.5vw,25px)!important;line-height:1.4!important}
+.ikon-weekly-shell .ikon-level-panel p{font-size:17px!important;line-height:1.7!important}
+.ikon-weekly-shell .ikon-level-panel small{font-size:14px!important;line-height:1.55!important}
+/* OBJECTIVE MCQ: clear question and large clickable options */
+.ikon-weekly-shell .ikon-mcq-question{padding:16px 14px!important;margin:12px 0!important;border:1px solid #d9e4f2!important;border-radius:13px!important;background:#f8fbff!important}
+.ikon-weekly-shell .ikon-mcq-question>p{font-size:clamp(20px,2.3vw,23px)!important;font-weight:850!important;line-height:1.6!important;margin:0 0 13px!important;color:#17365f!important}
+.ikon-weekly-shell .ikon-mcq-question label{display:flex!important;align-items:flex-start!important;gap:10px!important;padding:11px 13px!important;margin:8px 0!important;border:1px solid #dce5f0!important;border-radius:10px!important;background:#fff!important;font-size:clamp(18px,2vw,20px)!important;font-weight:650!important;line-height:1.55!important;min-height:48px!important}
+.ikon-weekly-shell .ikon-mcq-question label input[type=radio]{width:20px!important;height:20px!important;min-width:20px!important;margin:3px 2px 0 0!important;accent-color:#1769c2!important}
+/* PRACTICAL TASK PROMPTS */
+.ikon-weekly-shell .ikon-practical-task-card{padding:17px!important;border-radius:14px!important}
+.ikon-weekly-shell .ikon-practical-task-card>b{display:block!important;font-size:19px!important;line-height:1.5!important;font-weight:850!important;color:#1d3c66!important;margin-bottom:10px!important}
+.ikon-weekly-shell .ikon-practical-task-card>p{font-size:18px!important;line-height:1.75!important;color:#334155!important;margin:10px 0!important}
+.ikon-weekly-shell .ikon-practical-task-card .ikon-practical-file-input{font-size:16px!important;min-height:48px!important}
+.ikon-weekly-shell .ikon-practical-task-card .assignmentUploadMsg{font-size:15px!important;line-height:1.5!important}
+/* WORD GRID: larger letters, clearer cells and readable question */
+.ikon-weekly-shell .ikon-puzzle-question{font-size:15px!important;font-weight:650!important;line-height:1.5!important;color:#17365f!important;margin:14px 0 18px!important}
+.ikon-weekly-shell .ikon-puzzle-grid{width:100%!important;max-width:760px!important;gap:4px!important;margin:16px auto!important;grid-template-columns:repeat(var(--ikon-grid-columns,15),minmax(0,1fr))!important}
+.ikon-weekly-shell .ikon-puzzle-grid button{font-size:clamp(15px,2.1vw,22px)!important;font-weight:900!important;line-height:1!important;min-width:0!important;min-height:0!important;aspect-ratio:1/1!important;padding:2px!important;border-radius:8px!important;display:flex!important;align-items:center!important;justify-content:center!important;touch-action:none!important}
+.ikon-weekly-shell .ikon-puzzle-selection-bar{max-width:680px!important;margin:12px auto!important;padding:12px 15px!important;border-radius:12px!important;background:#eef5ff!important;border:1px solid #c9dcf7!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px 14px!important}
+.ikon-weekly-shell .ikon-puzzle-selection-bar span{font-size:13px!important;font-weight:850!important;letter-spacing:.06em!important}
+.ikon-weekly-shell .ikon-puzzle-selection-bar strong{font-size:clamp(17px,2vw,21px)!important;line-height:1.5!important;letter-spacing:.08em!important}
+@media(max-width:600px){
+ .ikon-weekly-shell .ikon-puzzle-grid{gap:2px!important;max-width:100%!important}
+ .ikon-weekly-shell .ikon-puzzle-grid button{font-size:clamp(11px,2.8vw,16px)!important;border-radius:5px!important;padding:1px!important}
+ .ikon-weekly-shell .ikon-puzzle-question{font-size:15px!important;line-height:1.5!important}
+ .ikon-weekly-shell .ikon-puzzle-selection-bar strong{font-size:18px!important}
+}
+/* OTHER GAME LEVELS / WORD GRID / SHUFFLE / RIDDLE / DEFINE */
+.ikon-weekly-shell .ikon-game-question{font-size:17px!important;line-height:1.55!important}.ikon-weekly-shell .ikon-level-panel .ikon-puzzle-question{font-size:15px!important;line-height:1.5!important}
+.ikon-weekly-shell .ikon-level-panel button{font-size:17px!important;line-height:1.45!important;min-height:44px}
+.ikon-quickfix-form input{font-size:17px!important;min-height:50px!important}
+@media(max-width:600px){
+ .ikon-weekly-shell .ikon-level-panel{padding:15px!important}
+ .ikon-weekly-shell .ikon-mcq-question>p{font-size:20px!important}
+ .ikon-weekly-shell .ikon-mcq-question label{font-size:18px!important;padding:12px!important}
+ .ikon-weekly-shell .ikon-practical-task-card>b{font-size:18px!important}
+ .ikon-weekly-shell .ikon-practical-task-card>p{font-size:17px!important}
+ .ikon-weekly-shell .ikon-level-panel p{font-size:16px!important}
+ .ikon-quickfix-form input{font-size:17px!important}
+}`;document.head.appendChild(st);
 }
 
   const card=document.createElement('section');card.className='ikon-mission-card ikon-weekly-shell';card.dataset.challengeKey=challengeKey;card.style.cssText='margin:18px 0;padding:18px;border:1px solid #d8e2f0;border-radius:16px;background:#fff';
@@ -29834,13 +29970,16 @@ if(!document.getElementById('ikon-weekly-readable-levels')){
   l2.innerHTML='<h4>LEVEL 2 – Question-Based Word Detective</h4><p>Question padhein aur grid mein answer ko mouse/touch se select karein.</p>';
   if(!mcqDone){const lock=document.createElement('p');lock.textContent='🔒 Level 1 complete karne ke baad unlock hoga.';l2.appendChild(lock);}
   else if(puzzleDone){const done=document.createElement('b');done.textContent='All words found · Level 3 unlocked';l2.appendChild(done);}
-  else renderIkonPuzzle(ch,reg,l2);
+  else renderIkonPuzzle(ch,reg,l2,allPractical,container);
   card.appendChild(l2);
   const l3=document.createElement('div');l3.className='ikon-level-panel ikon-level-3';l3.style.cssText='padding:14px;margin:10px 0;border-radius:12px;background:#fff9ef';
-  l3.innerHTML='<h4>LEVEL 3 – Practical Skill Master</h4><p>'+practical.length+' practical tasks · Har task ki file alag upload karein. Beginner, Intermediate aur Advanced difficulty ke teeno tasks yahin submit honge. Admin review ke baad marks aur feedback milega.</p>';
-  // Quick Fix unlocks after Level 1 and Level 2; practical uploads remain below.
+  l3.innerHTML='<h4>LEVEL 3 – Find Error & Practical Skill</h4><p>'+practical.length+' practical tasks · Har task ki file alag upload karein. Beginner, Intermediate aur Advanced difficulty ke teeno tasks yahin submit honge. Admin review ke baad marks aur feedback milega.</p>';
+  // Find Error MCQ unlocks after Level 1 and Level 2; practical uploads remain below.
   if(!ch.level3Unlocked){const lock=document.createElement('p');lock.textContent='🔒 Level 1 ke sabhi MCQs aur Level 2 ke sabhi words complete karein.';l3.appendChild(lock);}
-  else { renderIkonLevel3QuickFix(ch,reg,l3); }
+  else {
+    renderIkonLevel3QuickFix(ch,reg,l3);
+    renderIkonLevel3Shuffle(ch,reg,l3);
+  }
   if(ch.level3Unlocked && !practical.length){const no=document.createElement('p');no.textContent='Is Challenge ID ke liye Assignment Record mein practical tasks nahi mile. Admin se contact karein.';l3.appendChild(no);}
   else practical.forEach((a,index)=>renderIkonPracticalTask(a,reg,l3,index));
   card.appendChild(l3);
@@ -29849,9 +29988,9 @@ if(!document.getElementById('ikon-weekly-readable-levels')){
 const level3Done = level3DoneForDesign(practical,p1);
   const l4=document.createElement('div');l4.className='ikon-level-panel ikon-level-4';l4.style.cssText='padding:14px;margin:10px 0;border-radius:12px;background:#f4f1ff';
   l4.classList.add('ikon-level-game-hub','ikon-level-game-battle');
-  l4.innerHTML='<div class="ikon-level-game-heading"><span class="ikon-level-game-icon">⚡</span><div><small>LEVEL 04 · THE STRATEGY ARENA</small><h4>BRAIN BATTLE</h4><p>Four rounds. One mission. Beat the arena.</p></div><span class="ikon-level-game-stamp">BATTLE</span></div>';
-  if(p1.level4Complete){const done=document.createElement('b');done.textContent='Completed · Ultimate Champion unlocked';l4.appendChild(done);}
-  else if(!level3Done){const lock=document.createElement('p');lock.textContent='🔒 Level 3 Quick Fix complete karein aur assigned sabhi practical tasks admin se APPROVED karwayein.';l4.appendChild(lock);}
+  l4.innerHTML='<div class="ikon-level-game-heading"><span class="ikon-level-game-icon">🧩</span><div><small>LEVEL 04 · PAHELI CHALLENGE</small><h4>PAHELI</h4><p>Question padhein aur A/B/C/D mein se sahi option click karein.</p></div><span class="ikon-level-game-stamp">PAHELI</span></div>';
+  if(p1.level4Complete){const done=document.createElement('b');done.textContent='Completed · Level 5 unlocked';l4.appendChild(done);}
+  else if(!level3Done){const lock=document.createElement('p');lock.textContent='🔒 Level 3 ke dono parts complete karein aur assigned sabhi practical files upload karein.';l4.appendChild(lock);}
   else loadIkonGameLevel(ch,reg,4,l4);
   card.appendChild(l4);
   const l5=document.createElement('div');l5.className='ikon-level-panel ikon-level-5';l5.style.cssText='padding:14px;margin:10px 0;border-radius:12px;background:#fff1f5';
@@ -29859,7 +29998,7 @@ const level3Done = level3DoneForDesign(practical,p1);
   l5.innerHTML='<div class="ikon-level-game-heading"><span class="ikon-level-game-icon">👑</span><div><small>LEVEL 05 · THE FINAL TRIAL</small><h4>ULTIMATE CHAMPION</h4><p>Your final test. Complete every round to finish.</p></div><span class="ikon-level-game-stamp">FINAL</span></div>';
   if(p1.level5Complete){const done=document.createElement('b');done.textContent='Ultimate Champion submitted / reviewed.';l5.appendChild(done);}
   else if(p1.level5Pending){const pending=document.createElement('p');pending.textContent='✓ Definitions submitted · Admin review pending. Admin marks yahan baad mein update honge.';l5.appendChild(pending);}
-  else if(!p1.level4Complete){const lock=document.createElement('p');lock.textContent='🔒 Pehle Level 4 Brain Battle complete karein.';l5.appendChild(lock);}
+  else if(!p1.level4Complete){const lock=document.createElement('p');lock.textContent='🔒 Pehle Level 4 Paheli complete karein.';l5.appendChild(lock);}
   else loadIkonGameLevel(ch,reg,5,l5);
   card.appendChild(l5);
   // Incomplete challenges show only the normal level/question flow.
@@ -29867,9 +30006,9 @@ const level3Done = level3DoneForDesign(practical,p1);
   container.appendChild(card);
 }
 function loadIkonGameLevel(ch,reg,level,box){
-  const action=level===4?'assignmentBrainBattle':'assignmentUltimate';
+  const action=level===3?'assignmentLevel3Shuffle':(level===4?'assignmentLevel4Riddles':'assignmentUltimate');
   const url=SCRIPT_URL+'?action='+action+'&regNo='+encodeURIComponent(reg)+'&paper='+encodeURIComponent(ch.paper)+'&challengeId='+encodeURIComponent(ch.challengeId)+'&_='+Date.now();
-  const loading=document.createElement('p');loading.textContent='Loading challenge...';loading.style.cssText='padding:10px;color:#334155;font-weight:600';box.appendChild(loading);
+  const loading=document.createElement('p');loading.textContent='Loading '+(level===4?'Paheli':'challenge')+'...';loading.style.cssText='padding:10px;color:#334155;font-weight:600';box.appendChild(loading);
   fetch(url,{cache:'no-store'}).then(async r=>{
     const raw=await r.text();let d;
     try{d=JSON.parse(raw);}catch(err){throw new Error('Apps Script ne JSON response nahi diya. Deployment/version check karein. '+raw.slice(0,180));}
@@ -29878,13 +30017,70 @@ function loadIkonGameLevel(ch,reg,level,box){
     return d;
   }).then(d=>{
     loading.remove();
-    if(!Array.isArray(d.items)||!d.items.length)throw new Error('Brain Battle sheet mein matching questions nahi mile. Paper='+ch.paper+', Challenge='+ch.challengeId);
-    renderIkonGameForm(ch,reg,level,d.items,box);
+    if(d.completed){const done=document.createElement('p');done.textContent=level===3?'✓ Shuffle completed · '+d.score+'/'+d.total+' marks. Practical uploads ke baad Paheli unlock hogi.':'✓ Paheli completed · '+d.score+'/'+d.total+' marks. Level 5 unlocked.';done.style.cssText='padding:12px;color:#047857;font-weight:800';box.appendChild(done);return;}
+    if(!Array.isArray(d.items)||!d.items.length)throw new Error('Is challenge ke questions nahi mile.');
+    if(level===4)renderIkonLevel4Paheli(ch,reg,d.items,box);
+    else renderIkonGameForm(ch,reg,level,d.items,box);
   }).catch(e=>{
     loading.textContent='Level '+level+' load error: '+(e&&e.message?e.message:String(e));
     loading.style.cssText='padding:10px;margin-top:8px;border-radius:8px;background:#fff1f2;color:#991b1b;font-weight:700;white-space:normal';
   });
 }
+
+function renderIkonLevel4Paheli(ch,reg,items,box){
+  const root=document.createElement('section');
+  root.className='ikon-level4-paheli';
+  root.style.cssText='margin:12px 0;padding:16px;border:1px solid #ddd6fe;border-radius:16px;background:#fff';
+  const heading=document.createElement('div');
+  heading.innerHTML='<div style="font-size:12px;font-weight:900;letter-spacing:1px;color:#6d28d9">LEVEL 04 · PAHELI CHALLENGE</div><h3 style="font-size:23px;margin:5px 0 6px;color:#312e81">🧩 Solve the Paheli</h3><p style="font-size:15px;line-height:1.5;color:#475569;margin:0">Har question ke chaar options hain. Sahi jawab par click karein.</p>';
+  root.appendChild(heading);
+  const status=document.createElement('p');status.style.cssText='font-weight:700;color:#475569;margin:14px 0';status.textContent=items.length+' Paheli questions';root.appendChild(status);
+  const form=document.createElement('div');form.style.cssText='display:grid;gap:13px';
+  const selections={};
+  items.forEach((it,index)=>{
+    const card=document.createElement('div');card.style.cssText='padding:14px;border:1px solid #e2e8f0;border-radius:13px;background:#f8fafc';
+    const question=document.createElement('div');question.textContent=(index+1)+'. '+it.question;question.style.cssText='font-size:17px;line-height:1.55;font-weight:800;color:#172554;margin-bottom:12px;white-space:pre-wrap';card.appendChild(question);
+    const options=document.createElement('div');options.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px';
+    const letters=['A','B','C','D'];
+    it.options.forEach((value,optIndex)=>{
+      const letter=letters[optIndex];
+      const btn=document.createElement('button');btn.type='button';btn.textContent=letter+'. '+value;
+      btn.style.cssText='width:100%;min-height:49px;padding:11px 13px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#1e293b;text-align:left;font-size:15px;font-weight:700;cursor:pointer;white-space:normal';
+      btn.setAttribute('aria-pressed','false');
+      btn.addEventListener('click',()=>{
+        selections[it.itemId]=letter;
+        Array.from(options.children).forEach(b=>{b.style.borderColor='#cbd5e1';b.style.background='#fff';b.style.color='#1e293b';b.setAttribute('aria-pressed','false');});
+        btn.style.borderColor='#7c3aed';btn.style.background='#ede9fe';btn.style.color='#4c1d95';btn.setAttribute('aria-pressed','true');
+        status.textContent='Selected '+Object.keys(selections).length+' / '+items.length;
+      });
+      options.appendChild(btn);
+    });
+    card.appendChild(options);form.appendChild(card);
+  });
+  root.appendChild(form);
+  const submit=document.createElement('button');submit.type='button';submit.textContent='SUBMIT PAHELI';submit.style.cssText='margin-top:15px;padding:13px 22px;min-height:48px;border:0;border-radius:10px;background:#6d28d9;color:#fff;font-weight:900;font-size:15px;cursor:pointer';
+  const result=document.createElement('p');result.style.cssText='font-size:14px;font-weight:800;line-height:1.5';
+  submit.addEventListener('click',()=>{
+    if(Object.keys(selections).length!==items.length){result.textContent='Har Paheli ke liye ek option select karein.';result.style.color='#b91c1c';return;}
+    submit.disabled=true;submit.textContent='SUBMITTING...';
+    ikonAssignmentPost({action:'submitLevel4Riddles',regNo:reg,paper:ch.paper,challengeId:ch.challengeId,answers:selections})
+      .then(d=>{
+        result.textContent='✓ Paheli completed · '+d.score+'/'+d.total+' marks. Level 5 is opening...';
+        result.style.color='#047857';status.textContent='Level 4 completed';submit.textContent='COMPLETED';
+        // Fetch the server-confirmed progress and rebuild the assignment card.
+        // This immediately replaces the locked Level 5 panel with its live questions.
+        if(typeof window.loadAssignmentsForStudent==='function'){
+          window.loadAssignmentsForStudent();
+        }else{
+          result.textContent='✓ Paheli completed. Please reopen Assignment Portal to load Level 5.';
+        }
+      }).catch(err=>{
+        result.textContent=err.message||'Submission failed.';result.style.color='#b91c1c';submit.disabled=false;submit.textContent='SUBMIT PAHELI';
+      });
+  });
+  root.append(submit,result);box.appendChild(root);
+}
+
 function renderIkonGameForm(ch,reg,level,items,box){
   if(!items.length){const p=document.createElement('p');p.textContent='Is level ke questions abhi available nahi hain.';box.appendChild(p);return;}
   const isFinal=level===5;
@@ -29933,9 +30129,11 @@ function renderIkonGameForm(ch,reg,level,items,box){
   const group=(types)=>items.filter(x=>types.includes(typeOf(x)));
   const stages=isFinal?[
     {id:'define',title:'DEFINE THE FEATURE',sub:'Har feature ki definition apne words mein likhein. Admin manually marks verify karega.',icon:'✍️',types:['DEFINE_FEATURE']}
+  ]:level===3?[
+    {id:'memory',title:'FLIP & SHUFFLE',sub:'7 seconds cards dekhein, 3 shuffle rounds follow karein aur sahi option select karein.',icon:'🧠',types:['MATCH_PAIRS']}
   ]:[
-    {id:'memory',title:'FLIP & SHUFFLE',sub:'7 seconds cards dekhein, 3 shuffle rounds follow karein aur sahi option select karein. 5 questions × 2 marks.',icon:'🧠',types:['MATCH_PAIRS']},
-    {id:'spot',title:'ERROR FIND',sub:'Diye gaye statements mein galat statement identify karein. 5 questions × 2 marks.',icon:'🕵️',types:['SPOT_ERROR']}
+    {id:'memory',title:'FLIP & SHUFFLE',sub:'7 seconds cards dekhein, 3 shuffle rounds follow karein aur sahi option select karein.',icon:'🧠',types:['MATCH_PAIRS']},
+    {id:'spot',title:'ERROR FIND',sub:'Diye gaye statements mein galat statement identify karein.',icon:'🕵️',types:['SPOT_ERROR']}
   ];
   const activeStages=stages.map(s=>({...s,items:group(s.types)})).filter(s=>s.items.length);
   const top=document.createElement('div');top.className='ikon-playable-hero';
@@ -30000,7 +30198,7 @@ function renderIkonGameForm(ch,reg,level,items,box){
     guide.textContent='Pehle 7 seconds options yaad karein. Cards hide hone ke baad 3 baar position change hogi. Phir memory se sahi card choose karein.';
     const bar=document.createElement('div');bar.className='ikon-memory-shuffle-bar';
     const phaseText=document.createElement('strong');phaseText.className='ikon-memory-shuffle-phase';phaseText.textContent='READY TO MEMORIZE';
-    const countText=document.createElement('span');countText.className='ikon-memory-shuffle-count';countText.textContent='7 SEC';
+    const countText=document.createElement('span');countText.className='ikon-memory-shuffle-count';countText.textContent='15 SEC';
     bar.append(phaseText,countText);
     const grid=document.createElement('div');grid.className='ikon-memory-shuffle-grid';
     const startBtn=document.createElement('button');startBtn.type='button';startBtn.className='ikon-memory-shuffle-start';
@@ -30129,11 +30327,11 @@ function renderIkonGameForm(ch,reg,level,items,box){
       tiles.forEach(t=>t.faceUp());
       phaseText.textContent='OBSERVE & REMEMBER';
       hint.textContent='Options ki positions yaad karein. Cards 7 seconds baad hide ho jayenge.';
-      const deadline=Date.now()+7000;
+      const deadline=Date.now()+15000;
       function updateCountdown(){countText.textContent=Math.max(0,Math.ceil((deadline-Date.now())/1000))+'s';}
       updateCountdown();
       const ticker=setInterval(updateCountdown,100);
-      await wait(7000);
+      await wait(15000);
       clearInterval(ticker);
       if(!shell.isConnected)return;
       phase='shuffle';
@@ -30448,7 +30646,7 @@ function renderIkonGameForm(ch,reg,level,items,box){
   });
 
   const submit=document.createElement('button');submit.type='button';submit.className='ikon-playable-submit';
-  submit.innerHTML=isFinal?'✍️ SUBMIT FOR ADMIN REVIEW':'⚔️ SUBMIT BRAIN BATTLE';
+  submit.innerHTML=isFinal?'✍️ SUBMIT FOR ADMIN REVIEW':(level===3?'🧠 SUBMIT SHUFFLE':'⚔️ SUBMIT BRAIN BATTLE');
   submit.addEventListener('click',()=>{
     const missingItem=items.find(x=>{
       const value=answers[x.itemId];
@@ -30464,47 +30662,55 @@ function renderIkonGameForm(ch,reg,level,items,box){
       alert('Har challenge ka answer select ya type karein. Missing: '+(missingItem.question||missingItem.itemId));return;
     }
     submit.disabled=true;submit.textContent=isFinal?'SUBMITTING FOR ADMIN REVIEW...':'VERIFYING YOUR RESULT...';
-    ikonAssignmentPost({action:level===4?'submitBrainBattle':'submitUltimateChampion',regNo:reg,paper:ch.paper,challengeId:ch.challengeId,answers:answers})
+    ikonAssignmentPost({action:level===3?'submitLevel3Shuffle':(level===4?'submitBrainBattle':'submitUltimateChampion'),regNo:reg,paper:ch.paper,challengeId:ch.challengeId,answers:answers})
       .then(d=>{
         if(level===5){
-          root.replaceChildren();
-          const pending=document.createElement('section');pending.className='ikon-final-scoreboard';
-          const title=document.createElement('h3');title.textContent='✓ DEFINITIONS SUBMITTED';
-          const note=document.createElement('p');note.textContent='Aapke answers save ho gaye hain. Admin manually definitions check karke marks dega. Review complete hone ke baad Level 5 result update hoga.';
-          pending.append(title,note);
-          const back=document.createElement('button');back.type='button';back.className='ikon-final-back';back.textContent='BACK TO ASSIGNMENTS';back.addEventListener('click',()=>window.loadAssignmentsForStudent());pending.appendChild(back);
-          root.appendChild(pending);return;
+          // Level 5 submission is the student's final action: show the live
+          // leaderboard immediately, without requiring a manual page refresh.
+          const missionCard=box.closest('.ikon-mission-card')||box;
+          root.remove();
+          renderIkonCompletedChallengeLeaderboard(ch,reg,missionCard);
+          return;
         }
-        alert('Brain Battle complete! Score: '+d.score+'/'+d.total+'. '+(d.message||''));window.loadAssignmentsForStudent();
+        alert((level===3?'Shuffle':'Brain Battle')+' complete! Score: '+d.score+'/'+d.total+'. '+(d.message||''));window.loadAssignmentsForStudent();
       })
-      .catch(e=>{alert(e.message);submit.disabled=false;submit.textContent=isFinal?'SUBMIT FOR ADMIN REVIEW':'⚔️ SUBMIT BRAIN BATTLE';});
+      .catch(e=>{alert(e.message);submit.disabled=false;submit.textContent=isFinal?'SUBMIT FOR ADMIN REVIEW':(level===3?'🧠 SUBMIT SHUFFLE':'⚔️ SUBMIT BRAIN BATTLE');});
   });
   root.appendChild(submit);box.appendChild(root);
 }
 
 function renderIkonLevel3QuickFix(ch,reg,box){
-  const panel=document.createElement('section');panel.className='ikon-level3-quickfix-panel';
+  const panel=document.createElement('section');panel.className='ikon-level3-finderror-panel';
   panel.style.cssText='margin:12px 0;padding:16px;border:1px solid #d9e4f2;border-radius:14px;background:#fff';
-  const head=document.createElement('div');head.innerHTML='<span style="font-size:12px;font-weight:900;letter-spacing:1px;color:#2563eb">LEVEL 3 · QUICK FIX</span><h4 style="font-size:22px;margin:5px 0 7px">⚡ QUICK FIX CHALLENGE</h4><p style="font-size:15px;line-height:1.6;margin:0;color:#475569">Question ko dhyan se padhein aur correction / formula / shortcut seedha type karein. Koi MCQ options nahi hain.</p>';panel.appendChild(head);
-  const state=document.createElement('p');state.textContent='Loading Quick Fix questions...';state.style.cssText='font-weight:700;color:#475569';panel.appendChild(state);box.appendChild(panel);
-  const url=SCRIPT_URL+'?action=assignmentLevel3QuickFix&regNo='+encodeURIComponent(reg)+'&paper='+encodeURIComponent(ch.paper)+'&challengeId='+encodeURIComponent(ch.challengeId)+'&_='+Date.now();
+  const head=document.createElement('div');head.innerHTML='<span style="font-size:12px;font-weight:900;letter-spacing:1px;color:#2563eb">LEVEL 3 · PART 1</span><h4 style="font-size:22px;margin:5px 0 7px">🕵️ FIND ERROR MCQ</h4><p style="font-size:15px;line-height:1.6;margin:0;color:#475569">Question padhein aur A/B/C/D mein se ek sahi option click karein.</p>';panel.appendChild(head);
+  const state=document.createElement('p');state.textContent='Loading Find Error questions...';state.style.cssText='font-weight:700;color:#475569';panel.appendChild(state);box.appendChild(panel);
+  const url=SCRIPT_URL+'?action=assignmentLevel3FindError&regNo='+encodeURIComponent(reg)+'&paper='+encodeURIComponent(ch.paper)+'&challengeId='+encodeURIComponent(ch.challengeId)+'&_='+Date.now();
   fetch(url,{cache:'no-store'}).then(r=>r.json()).then(d=>{
-    if(!d.success)throw new Error(d.message||'Quick Fix load failed');
-    if(d.completed){state.textContent='✓ Quick Fix completed · '+d.score+'/'+d.total;state.style.color='#047857';return;}
-    const items=d.items||[];if(!items.length)throw new Error('Is challenge ke Quick Fix questions nahi mile.');
-    state.textContent=items.length+' short questions · Type your answer below';
-    const form=document.createElement('div');form.className='ikon-quickfix-form';const fields=[];
+    if(!d.success)throw new Error(d.message||'Find Error load failed');
+    if(d.completed){state.textContent='✓ Find Error completed · '+d.score+'/'+d.total;state.style.color='#047857';return;}
+    const items=d.items||[];if(!items.length)throw new Error('Is challenge ke Find Error MCQs nahi mile.');
+    state.textContent=items.length+' questions · Har question ka ek option select karein.';
+    const answers={},cards=[];const form=document.createElement('div');form.className='ikon-finderror-form';
     items.forEach((it,i)=>{
-      const card=document.createElement('label');card.style.cssText='display:block;margin:12px 0;padding:13px;border:1px solid #e2e8f0;border-radius:11px;background:#f8fafc';
-      const q=document.createElement('div');q.textContent=(i+1)+'. '+it.question;q.style.cssText='font-size:17px;line-height:1.55;font-weight:800;color:#172554;margin-bottom:10px;white-space:pre-wrap';
-      const input=document.createElement('input');input.type='text';input.autocomplete='off';input.placeholder='Type your correction / answer';input.style.cssText='width:100%;box-sizing:border-box;padding:13px 14px;border:1px solid #94a3b8;border-radius:9px;font-size:16px;min-height:48px;background:#fff;color:#0f172a';
-      card.append(q,input);form.appendChild(card);fields.push({id:it.itemId,input});
+      const card=document.createElement('div');card.style.cssText='display:block;margin:12px 0;padding:13px;border:1px solid #e2e8f0;border-radius:11px;background:#f8fafc';
+      const q=document.createElement('div');q.textContent=(i+1)+'. '+it.question;q.style.cssText='font-size:17px;line-height:1.55;font-weight:800;color:#172554;margin-bottom:10px;white-space:pre-wrap';card.appendChild(q);
+      const opts=document.createElement('div');opts.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px';const buttons=[];
+      ['A','B','C','D'].forEach((letter,j)=>{const b=document.createElement('button');b.type='button';b.textContent=letter+'. '+it.options[j];b.style.cssText='width:100%;box-sizing:border-box;padding:12px;text-align:left;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#1e293b;font-size:15px;font-weight:700;min-height:48px;cursor:pointer;white-space:normal';b.setAttribute('aria-pressed','false');b.onclick=()=>{answers[it.itemId]=letter;buttons.forEach(x=>{x.style.background='#fff';x.style.borderColor='#cbd5e1';x.style.color='#1e293b';x.setAttribute('aria-pressed','false');});b.style.background='#dbeafe';b.style.borderColor='#2563eb';b.style.color='#1d4ed8';b.setAttribute('aria-pressed','true');};buttons.push(b);opts.appendChild(b);});
+      card.appendChild(opts);form.appendChild(card);cards.push(card);
     });
-    const submit=document.createElement('button');submit.type='button';submit.textContent='SUBMIT QUICK FIX';submit.className='primary';submit.style.cssText='font-size:15px;padding:13px 20px;min-height:48px';
+    const submit=document.createElement('button');submit.type='button';submit.textContent='SUBMIT FIND ERROR';submit.className='primary';submit.style.cssText='font-size:15px;padding:13px 20px;min-height:48px';
     const result=document.createElement('p');result.style.cssText='font-size:14px;font-weight:700';
-    submit.onclick=()=>{const answers={};fields.forEach(f=>answers[f.id]=f.input.value.trim());if(fields.some(f=>!f.input.value.trim())){result.textContent='Please answer every question.';return;}submit.disabled=true;submit.textContent='CHECKING...';ikonAssignmentPost({action:'submitLevel3QuickFix',regNo:reg,paper:ch.paper,challengeId:ch.challengeId,answers}).then(x=>{result.textContent='✓ Quick Fix complete · '+x.score+'/'+x.total+' marks. Ab neeche assigned practical tasks upload karein; sabhi APPROVED hone par Level 4 unlock hoga.';result.style.color='#047857';submit.textContent='COMPLETED';state.textContent='Quick Fix submitted';}).catch(e=>{result.textContent=e.message;result.style.color='#b91c1c';submit.disabled=false;submit.textContent='SUBMIT QUICK FIX';});};
+    submit.onclick=()=>{if(Object.keys(answers).length!==items.length){result.textContent='Har question ke liye A/B/C/D mein se ek option select karein.';result.style.color='#b91c1c';return;}submit.disabled=true;submit.textContent='CHECKING...';ikonAssignmentPost({action:'submitLevel3FindError',regNo:reg,paper:ch.paper,challengeId:ch.challengeId,answers}).then(x=>{result.textContent='✓ Find Error complete · '+x.score+'/'+x.total+' marks. Ab practical tasks upload karein.';result.style.color='#047857';submit.textContent='COMPLETED';state.textContent='Find Error submitted';}).catch(e=>{result.textContent=e.message;result.style.color='#b91c1c';submit.disabled=false;submit.textContent='SUBMIT FIND ERROR';});};
     panel.append(form,submit,result);
-  }).catch(e=>{state.textContent='Quick Fix error: '+e.message;state.style.color='#b91c1c';});
+  }).catch(e=>{state.textContent='Find Error error: '+e.message;state.style.color='#b91c1c';});
+}
+
+function renderIkonLevel3Shuffle(ch,reg,box){
+  const panel=document.createElement('section');panel.className='ikon-level3-shuffle-panel';
+  panel.style.cssText='margin:12px 0;padding:16px;border:1px solid #c7d2fe;border-radius:14px;background:#f8faff';
+  const head=document.createElement('div');head.innerHTML='<span style="font-size:12px;font-weight:900;letter-spacing:1px;color:#4f46e5">LEVEL 3 · PART 2</span><h4 style="font-size:22px;margin:5px 0 7px">🧠 FLIP & SHUFFLE</h4><p style="font-size:15px;line-height:1.6;margin:0;color:#475569">7 seconds options yaad karein, phir cards 3 rounds shuffle honge. Sahi card select karein.</p>';
+  panel.appendChild(head);box.appendChild(panel);
+  loadIkonGameLevel(ch,reg,3,panel);
 }
 
 function renderIkonLevel3Matching(ch,reg,box){
@@ -30557,28 +30763,13 @@ function renderIkonMcqForm(ch,reg,box){
       .catch(e=>{alert(e.message);btn.disabled=false;btn.textContent='Submit Level 1';});
   };form.appendChild(btn);box.appendChild(form);
 }
-function renderIkonPuzzle(ch,reg,box){
+function renderIkonPuzzle(ch,reg,box,allPractical,challengeContainer){
   const found=(ch.progress&&ch.progress.level2Words)||[];
   const next=(ch.puzzle||[]).find(q=>found.indexOf(String(q.questionNo))<0);
   if(!next)return;
-  // Show the complete puzzle question list together; the active word grid below
-  // remains sequential so students unlock one answer at a time.
-  const questionList=document.createElement('div');
-  questionList.className='ikon-puzzle-question-list';
-  questionList.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:12px 0 16px';
-  (ch.puzzle||[]).forEach((q,i)=>{
-    const done=found.indexOf(String(q.questionNo))>=0;
-    const item=document.createElement('div');
-    item.style.cssText='padding:12px;border:1px solid '+(done?'#86d6a2':'#dbe4f0')+';border-radius:12px;background:'+(done?'#effcf3':'#f8faff')+';font-size:14px;line-height:1.45';
-    const heading=document.createElement('b');
-    heading.textContent=(done?'✓ ':'')+'Question '+q.questionNo;
-    const body=document.createElement('div');body.textContent=String(q.question||'');body.style.marginTop='5px';
-    item.append(heading,body);questionList.appendChild(item);
-  });
-  box.appendChild(questionList);
-  const prompt=document.createElement('p');prompt.innerHTML='<b>Find the answer for Question '+next.questionNo+':</b> '+String(next.question||'');box.appendChild(prompt);
+  const prompt=document.createElement('p');prompt.className='ikon-puzzle-question';prompt.innerHTML='<b>Question '+next.questionNo+':</b> '+String(next.question||'');prompt.style.cssText='font-size:15px;font-weight:650;line-height:1.5;margin:10px 0 12px;color:#17365f';box.appendChild(prompt);
   const feedback=document.createElement('p');feedback.style.minHeight='24px';box.appendChild(feedback);
-  const grid=document.createElement('div');grid.className='ikon-puzzle-grid';grid.style.cssText='display:grid;grid-template-columns:repeat('+((next.grid&&next.grid[0])?String(next.grid[0]).length:15)+',minmax(22px,1fr));gap:3px;max-width:620px;touch-action:none;user-select:none';box.appendChild(grid);
+  const grid=document.createElement('div');grid.className='ikon-puzzle-grid';const gridColumns=(next.grid&&next.grid[0])?String(next.grid[0]).length:15;grid.style.cssText='--ikon-grid-columns:'+gridColumns+';display:grid;grid-template-columns:repeat('+gridColumns+',minmax(0,1fr));gap:4px;width:100%;max-width:760px;margin:14px auto;touch-action:none;user-select:none';box.appendChild(grid);
   const selectionBar=document.createElement('div');selectionBar.className='ikon-puzzle-selection-bar';
   const selectionCaption=document.createElement('span');selectionCaption.textContent='YOUR SELECTION';
   const selectionValue=document.createElement('strong');selectionValue.textContent='Drag across the letters';
@@ -30598,7 +30789,7 @@ function renderIkonPuzzle(ch,reg,box){
     const word=selected.map(p=>String((next.grid[p.r]||'')[p.c]||'')).join('');
     selectionValue.textContent=word||'Drag across the letters';selectionBar.classList.toggle('has-selection',!!word);
   }
-  function makePath(a,b){const dr=b.r-a.r,dc=b.c-a.c;if(dr!==0&&dc!==0)return [];if(dr===0&&dc===0)return [a];const n=Math.max(Math.abs(dr),Math.abs(dc)),sr=Math.sign(dr),sc=Math.sign(dc),out=[];for(let i=0;i<=n;i++)out.push({r:a.r+sr*i,c:a.c+sc*i});return out;}
+  function makePath(a,b){const dr=b.r-a.r,dc=b.c-a.c;if(dr===0&&dc===0)return [a];if(dr!==0&&dc!==0&&Math.abs(dr)!==Math.abs(dc))return [];const n=Math.max(Math.abs(dr),Math.abs(dc)),sr=Math.sign(dr),sc=Math.sign(dc),out=[];for(let i=0;i<=n;i++)out.push({r:a.r+sr*i,c:a.c+sc*i});return out;}
   function onDown(e){if(checking)return;const cell=e.target.closest('button[data-r]');if(!cell)return;e.preventDefault();start={r:Number(cell.dataset.r),c:Number(cell.dataset.c)};selected=[start];dragging=true;try{grid.setPointerCapture(e.pointerId);}catch(_){}paint();}
   function onMove(e){if(!dragging)return;const cell=cellFromPoint(e.clientX,e.clientY);if(!cell)return;selected=makePath(start,{r:Number(cell.dataset.r),c:Number(cell.dataset.c)});paint();}
   function onUp(){if(!dragging||checking)return;dragging=false;if(!selected.length)return;const word=selected.map(p=>String((next.grid[p.r]||'')[p.c]||'')).join('');
@@ -30614,23 +30805,27 @@ function renderIkonPuzzle(ch,reg,box){
   ch.level3Unlocked=true;
   feedback.textContent='✓ Level 2 complete! Level 3 unlocked. Loading Level 3...';
 
-  setTimeout(function(){
-    if(typeof window.loadAssignmentsForStudent==='function'){
-      window.loadAssignmentsForStudent();
-    }
-  },500);
-
+  // Rebuild only this challenge card from the already-loaded practical list.
+  // This avoids the extra two network requests and the visible delay caused by
+  // reloading the complete assignment portal after the final puzzle word.
+  const currentCard=box.closest('.ikon-mission-card');
+  if(currentCard && challengeContainer && Array.isArray(allPractical)){
+    currentCard.remove();
+    renderIkonWeeklyChallenge(ch,allPractical,reg,challengeContainer);
+  }else if(typeof window.loadAssignmentsForStudent==='function'){
+    window.loadAssignmentsForStudent();
+  }
   return;
 }
       const card=box.closest('.ikon-mission-card');
       if(card){const fresh=document.createElement('div');fresh.style.cssText='padding:14px;margin:10px 0;border-radius:12px;background:#f7fbf8';fresh.innerHTML='<h4>LEVEL 2 – Question-Based Word Detective</h4><p>Question padhein aur grid mein answer ko mouse/touch se select karein.</p>';
-        renderIkonPuzzle(ch,reg,fresh);const old=Array.from(card.children).find(el=>el.querySelector&&el.querySelector('h4')&&el.querySelector('h4').textContent.indexOf('LEVEL 2')===0);if(old)old.replaceWith(fresh);
+        renderIkonPuzzle(ch,reg,fresh,allPractical,challengeContainer);const old=Array.from(card.children).find(el=>el.querySelector&&el.querySelector('h4')&&el.querySelector('h4').textContent.indexOf('LEVEL 2')===0);if(old)old.replaceWith(fresh);
       }
     }else{feedback.textContent='✗ Try Again';selected=[];paint();}}
     ).catch(e=>{feedback.textContent=e.message;}).finally(()=>{checking=false;grid.style.pointerEvents='';});
   }
   grid.addEventListener('pointerdown',onDown);grid.addEventListener('pointermove',onMove);grid.addEventListener('pointerup',onUp);grid.addEventListener('pointercancel',onUp);
-  const hint=document.createElement('small');hint.textContent='Letters ko ek seedhi horizontal ya vertical line mein drag karein.';box.appendChild(hint);
+  const hint=document.createElement('small');hint.textContent='Letters ko 8 directions mein seedhi line par drag karein: left-right, up-down aur diagonally.';box.appendChild(hint);
 }
 function renderIkonPracticalTask(a,reg,box,index){
   const item=document.createElement('div');
@@ -30736,37 +30931,35 @@ window.submitIkonAssignment = window.submitIkonAssignment;
   var adminToken='';
   function el(id){return document.getElementById(id);}
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-  // Hide only the old submission/marks-review block; keep the leaderboard/admin shell.
-  window.hideIkonLegacyMarksReview=function(){
-    var review=el('ikonAdminReviewList');
-    if(review)review.style.display='none';
-    ['ikonAdminPaperFilter','ikonAdminCourseFilter','ikonAdminLevelFilter'].forEach(function(id){
-      var x=el(id);if(x){var p=x;for(var j=0;j<2&&p.parentElement;j++)p=p.parentElement;p.style.display='none';}
-    });
-    var nodes=document.querySelectorAll('h1,h2,h3,h4,p,div,button');
-    Array.prototype.forEach.call(nodes,function(n){
-      var t=String(n.textContent||'').replace(/\s+/g,' ').trim();
-      if(/^Student Submissions\s*[—-]\s*Marks Review$/i.test(t))n.style.display='none';
-      if(/^Download Filtered PDF$/i.test(t))n.style.display='none';
-    });
-    var l5=el('ikonLevel5AdminReviewSection');if(l5)l5.style.display='none';
-  };
-
   window.openIkonAssignmentAdminLogin=function(){var x=el('ikonAssignmentAdminLogin');if(x)x.style.display='flex';};
   window.closeIkonAssignmentAdminLogin=function(){var x=el('ikonAssignmentAdminLogin');if(x)x.style.display='none';};
+  var adminLoginBusy=false;
   window.loginIkonAssignmentAdmin=function(){
     var pass=el('ikonAssignmentAdminPassword'),msg=el('ikonAssignmentAdminMessage');
     if(!pass||!pass.value.trim()){if(msg)msg.textContent='Admin password enter karein.';return;}
-    fetch(SCRIPT_URL+'?action=verifyAdmin&code='+encodeURIComponent(pass.value.trim())+'&_='+Date.now(),{cache:'no-store'})
-      .then(r=>r.json()).then(d=>{
+    if(adminLoginBusy)return;
+    adminLoginBusy=true;
+    if(msg)msg.textContent='Verifying admin password...';
+    var controller=(typeof AbortController!=='undefined')?new AbortController():null;
+    var timeout=controller?setTimeout(function(){controller.abort();},15000):null;
+    fetch(SCRIPT_URL+'?action=verifyAdmin&code='+encodeURIComponent(pass.value.trim())+'&_='+Date.now(),{cache:'no-store',signal:controller?controller.signal:undefined})
+      .then(r=>{if(!r.ok)throw new Error('Server response error: '+r.status);return r.json();})
+      .then(d=>{
         if(d.status!=='SUCCESS')throw new Error(d.message||'Admin login failed.');
         adminToken=d.token;pass.value='';window.closeIkonAssignmentAdminLogin();
-        /* Assignment Admin runs as a full-screen isolated workspace. */
         var legacyVerify=el('adminVerifyPage');if(legacyVerify)legacyVerify.classList.add('hidden');
         var panel=el('ikonAssignmentAdminPanel');if(panel){panel.style.display='block';panel.scrollTop=0;}
         document.body.style.overflow='hidden';
-        window.hideIkonLegacyMarksReview();window.loadIkonAssignmentLeaderboard();
-      }).catch(e=>{if(msg)msg.textContent=e.message;});
+        /* Do not fetch/render every pending submission or Level 5 answer on login.
+           That created thousands of review cards and froze the browser. */
+        var reviewList=el('ikonAdminReviewList');
+        if(reviewList){var reviewSection=reviewList.closest('section')||reviewList.parentElement;if(reviewSection)reviewSection.style.display='none';}
+        var level5Section=el('ikonLevel5AdminReviewSection');if(level5Section)level5Section.style.display='none';
+        var leaderboard=el('ikonLeaderboardTable');if(leaderboard)leaderboard.textContent='Admin login successful.';
+        if(typeof window.loadIkonAssignmentLeaderboard==='function')window.loadIkonAssignmentLeaderboard();
+      })
+      .catch(e=>{if(msg)msg.textContent=(e&&e.name==='AbortError')?'Server response mein 15 seconds se zyada lag rahe hain. Apps Script deployment/connection check karein.':e.message;})
+      .finally(()=>{if(timeout)clearTimeout(timeout);adminLoginBusy=false;});
   };
   window.logoutIkonAssignmentAdmin=function(){adminToken='';var p=el('ikonAssignmentAdminPanel');if(p)p.style.display='none';document.body.style.overflow='';};
   var assignmentSubmissions=[];
@@ -30881,3 +31074,67 @@ window.submitIkonAssignment = window.submitIkonAssignment;
     logo.addEventListener('click',function(){taps++;clearTimeout(timer);timer=setTimeout(function(){taps=0;},1800);if(taps>=5){taps=0;window.openIkonAssignmentAdminLogin();}});
   });
 })();
+/* IKON UPDATE: Larger puzzle and practical question text */
+(function(){
+  if(document.getElementById('ikon-large-puzzle-practical-question-text')) return;
+  var style=document.createElement('style');
+  style.id='ikon-large-puzzle-practical-question-text';
+  style.textContent=`
+    /* Word-grid / puzzle question prompt */
+    .ikon-weekly-shell .ikon-puzzle-question,
+    .ikon-weekly-shell .ikon-level-panel .ikon-puzzle-question {
+      font-size:clamp(21px,2.5vw,25px)!important;
+      font-weight:800!important;
+      line-height:1.65!important;
+      color:#17365f!important;
+    }
+    /* Practical task title and instruction */
+    .ikon-weekly-shell .ikon-practical-task-card>b {
+      font-size:clamp(21px,2.3vw,24px)!important;
+      line-height:1.55!important;
+    }
+    .ikon-weekly-shell .ikon-practical-task-card>p {
+      font-size:clamp(19px,2.1vw,22px)!important;
+      line-height:1.8!important;
+    }
+    /* Other game question prompts, including shuffle/riddle-style tasks */
+    .ikon-weekly-shell .ikon-game-question {
+      font-size:clamp(20px,2.3vw,23px)!important;
+      line-height:1.7!important;
+      font-weight:750!important;
+    }
+    @media(max-width:600px){
+      .ikon-weekly-shell .ikon-puzzle-question,
+      .ikon-weekly-shell .ikon-level-panel .ikon-puzzle-question {
+        font-size:20px!important;line-height:1.65!important;
+      }
+      .ikon-weekly-shell .ikon-practical-task-card>b {font-size:20px!important;}
+      .ikon-weekly-shell .ikon-practical-task-card>p {font-size:19px!important;}
+      .ikon-weekly-shell .ikon-game-question {font-size:19px!important;}
+    }
+  `;
+  (document.head||document.documentElement).appendChild(style);
+})();
+//====================================================
+// IKON ASSIGNMENT - PROFESSIONAL A4 RESULT PDF
+// Uses Assignment Marks Summary; no other portal flow changed.
+//====================================================
+window.downloadIkonAssignmentResultPDF = async function(regNo){
+  const reg=String(regNo||'').trim().toUpperCase();
+  if(!reg){alert('Registration Number missing.');return;}
+  const base=typeof SCRIPT_URL!=='undefined'?SCRIPT_URL:'';
+  if(!base){alert('Apps Script URL not found.');return;}
+  try{
+    const res=await fetch(base+'?action=assignmentResultSummary&regNo='+encodeURIComponent(reg)+'&_='+Date.now(),{cache:'no-store'});
+    const data=await res.json();
+    if(!data.success) throw new Error(data.message||'Result load nahi hua.');
+    if(!data.rows||!data.rows.length) throw new Error('Is Registration Number ka result Summary sheet mein nahi mila.');
+    const esc=v=>String(v==null||v===''?'--':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const rows=data.rows;
+    const first=rows[0];
+    const tableRows=rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.paper)}</td><td>${esc(r.challengeId)}</td><td>${esc(r.l1)} / ${esc(r.l1t)}</td><td>${esc(r.l2)} / ${esc(r.l2t)}</td><td>${esc(r.l3)} / ${esc(r.l3t)}</td><td>${esc(r.l4)} / ${esc(r.l4t)}</td><td>${esc(r.l5)} / ${esc(r.l5t)}</td><td>${esc(r.practical)} / ${esc(r.practicalTotal)}</td><td><b>${esc(r.grand)}</b></td><td>${esc(r.percentage)}%</td><td>${esc(r.result)}</td></tr>`).join('');
+    const w=window.open('','_blank'); if(!w) throw new Error('Please allow pop-ups to download PDF.');
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>IKON Assignment Result - ${esc(reg)}</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;margin:0}.head{background:#142b52;color:#fff;padding:18px 22px;border-radius:8px}.head h1{margin:0;font-size:22px;letter-spacing:1px}.head p{margin:5px 0 0;font-size:11px}.student{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:16px 0}.field{border:1px solid #d9e0eb;padding:9px;border-radius:6px;font-size:11px}.field b{display:block;color:#64748b;font-size:9px;text-transform:uppercase;margin-bottom:4px}.section{font-size:13px;font-weight:bold;margin:14px 0 8px}table{width:100%;border-collapse:collapse;font-size:9px}th{background:#eaf0f8;color:#1e3152;text-align:left}th,td{border:1px solid #cfd7e3;padding:7px 5px}tr:nth-child(even){background:#f8fafc}.note{font-size:9px;color:#64748b;margin-top:18px}.sign{display:flex;justify-content:space-between;margin-top:38px;font-size:10px}.sign span{border-top:1px solid #64748b;padding-top:6px;width:150px;text-align:center}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><div class="head"><h1>IKON INSTITUTE</h1><p>A SYMBOL OF SUCCESS · ASSIGNMENT PERFORMANCE REPORT</p></div><div class="student"><div class="field"><b>Student Name</b>${esc(first.name)}</div><div class="field"><b>Registration Number</b>${esc(first.regNo)}</div><div class="field"><b>Course</b>${esc(first.course)}</div></div><div class="section">LEVEL-WISE PERFORMANCE</div><table><thead><tr><th>#</th><th>Paper</th><th>Challenge ID</th><th>Level 1 MCQ</th><th>Level 2 Word Find</th><th>Level 3 Practical</th><th>Level 4 Paheli</th><th>Level 5 Define</th><th>Practical</th><th>Grand Total</th><th>%</th><th>Result</th></tr></thead><tbody>${tableRows}</tbody></table><div class="note">Level 3 practical task marks are shown as recorded in the Summary. This report is generated from Assignment Marks Summary.</div><div class="sign"><span>Instructor Signature</span><span>IKON Management</span></div><script>window.onload=()=>setTimeout(()=>window.print(),400);<\/script></body></html>`);
+    w.document.close();
+  }catch(err){alert('PDF Error: '+err.message);}
+};
