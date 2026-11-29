@@ -30949,14 +30949,20 @@ window.submitIkonAssignment = window.submitIkonAssignment;
         adminToken=d.token;pass.value='';window.closeIkonAssignmentAdminLogin();
         var legacyVerify=el('adminVerifyPage');if(legacyVerify)legacyVerify.classList.add('hidden');
         var panel=el('ikonAssignmentAdminPanel');if(panel){panel.style.display='block';panel.scrollTop=0;}
-        document.body.style.overflow='hidden';
-        /* Do not fetch/render every pending submission or Level 5 answer on login.
-           That created thousands of review cards and froze the browser. */
+        /* Keep the admin panel responsive after authentication.
+           Do not launch any data request or large DOM render automatically:
+           the leaderboard can contain many students and is loaded only when
+           the admin explicitly presses its existing Load/Refresh control. */
+        document.body.style.overflow='';
         var reviewList=el('ikonAdminReviewList');
-        if(reviewList){var reviewSection=reviewList.closest('section')||reviewList.parentElement;if(reviewSection)reviewSection.style.display='none';}
-        var level5Section=el('ikonLevel5AdminReviewSection');if(level5Section)level5Section.style.display='none';
-        var leaderboard=el('ikonLeaderboardTable');if(leaderboard)leaderboard.textContent='Admin login successful.';
-        if(typeof window.loadIkonAssignmentLeaderboard==='function')window.loadIkonAssignmentLeaderboard();
+        if(reviewList){
+          var reviewSection=reviewList.closest('section')||reviewList.parentElement;
+          if(reviewSection)reviewSection.style.display='none';
+        }
+        var level5Section=el('ikonLevel5AdminReviewSection');
+        if(level5Section)level5Section.style.display='none';
+        var leaderboard=el('ikonLeaderboardTable');
+        if(leaderboard)leaderboard.textContent='Admin login successful. Leaderboard ko dekhne ke liye Load/Refresh button dabayein.';
       })
       .catch(e=>{if(msg)msg.textContent=(e&&e.name==='AbortError')?'Server response mein 15 seconds se zyada lag rahe hain. Apps Script deployment/connection check karein.':e.message;})
       .finally(()=>{if(timeout)clearTimeout(timeout);adminLoginBusy=false;});
