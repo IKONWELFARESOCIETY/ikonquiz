@@ -29611,7 +29611,10 @@ window.openAssignmentPortal = function(){
     const accessPanel = document.getElementById('assignmentLoginPanel');
     const studentInfoPanel = document.getElementById('assignmentStudentInfo');
     if (accessPanel) accessPanel.style.display = '';
-    if (studentInfoPanel) studentInfoPanel.style.display = '';
+    if (studentInfoPanel) {
+        studentInfoPanel.style.display = '';
+        studentInfoPanel.removeAttribute('aria-hidden');
+    }
     renderIkonAssignmentAccessWaiting();
     startIkonAssignmentAccessPolling();
     portal.style.visibility = 'visible';
@@ -29698,20 +29701,13 @@ window.loadAssignmentsForStudent = function(){
         `;
         document.head.appendChild(iconFix);
       }
+      // Active assignment view: hide the complete student info / result-PDF card.
+      // It is restored only when the portal is opened again before student verification.
       const info=document.getElementById('assignmentStudentInfo');
       if(info){
         info.innerHTML='';
-        const h=document.createElement('h3');
-        h.textContent=(data.name||'')+' · '+(data.regNo||reg);
-        const p=document.createElement('p');
-        p.textContent='Course: '+(data.course||'');
-        info.append(h,p);
-        const pdfBtn=document.createElement('button');
-        pdfBtn.type='button';
-        pdfBtn.textContent='Download A4 Result PDF';
-        pdfBtn.style.cssText='margin-top:10px;padding:10px 16px;border:0;border-radius:8px;background:#17345f;color:#fff;font-weight:700;cursor:pointer';
-        pdfBtn.addEventListener('click',()=>window.downloadIkonAssignmentResultPDF(data.regNo||reg));
-        info.appendChild(pdfBtn);
+        info.style.display='none';
+        info.setAttribute('aria-hidden','true');
       }
       const list=document.getElementById('assignmentList');if(!list)throw new Error('Assignment list container not found.');
       list.innerHTML='';
