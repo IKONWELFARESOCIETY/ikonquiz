@@ -30990,59 +30990,149 @@ window.submitIkonAssignment = window.submitIkonAssignment;
       .finally(()=>{if(timeout)clearTimeout(timeout);adminLoginBusy=false;});
   };
 
-  // Assignment PDF page: marks are displayed from the Marks Summary sheet only.
+  // Assignment PDF page: Preview and PDF use the same filtered rows.
+  // Date is printed once in the centred report header, never in student rows.
   var ikonSummaryRows=[];
+
   function ensureIkonSummaryPanel(){
     var panel=el('ikonAssignmentAdminPanel');
     if(!panel)return null;
     var box=el('ikonAdminMarksSummaryPanel');
     if(!box){
-      box=document.createElement('section');box.id='ikonAdminMarksSummaryPanel';
+      box=document.createElement('section');
+      box.id='ikonAdminMarksSummaryPanel';
       box.style.cssText='display:block;margin:18px 0;padding:18px;background:#fff;border:1px solid #d7e2f3;border-radius:16px;color:#17365f';
-      box.innerHTML='<h2 style="margin:0 0 6px">Assignment Marks Summary</h2><p style="margin:0 0 14px;color:#64748b">Marks Google Sheet ke “Assignment Marks Summary” tab se read-only load hote hain. Yahan marks edit nahi honge.</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px"><select id="ikonSummaryPaperFilter" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Papers</option></select><select id="ikonSummaryCourseFilter" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Courses</option></select><button type="button" id="ikonSummaryReload" style="padding:10px 16px;border:0;border-radius:8px;background:#1d5fbf;color:#fff;font-weight:700">Refresh Summary</button><button type="button" id="ikonSummaryPDF" style="padding:10px 16px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-weight:700">Download PDF</button></div><div id="ikonSummaryStatus" style="margin:8px 0;color:#475569">Loading marks...</div><div id="ikonSummaryTableWrap" style="overflow:auto"></div>';
+      box.innerHTML=''
+        +'<h2 style="margin:0 0 6px">Assignment Marks Summary</h2>'
+        +'<p style="margin:0 0 14px;color:#64748b">Read-only report from Assignment Marks Summary sheet.</p>'
+        +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'
+        +'<select id="ikonSummaryDateFilter" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Dates</option></select>'
+        +'<select id="ikonSummaryPaperFilter" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Papers</option></select>'
+        +'<select id="ikonSummaryCourseFilter" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Courses</option></select>'
+        +'<button type="button" id="ikonSummaryReload" style="padding:10px 16px;border:0;border-radius:8px;background:#1d5fbf;color:#fff;font-weight:700">Refresh Summary</button>'
+        +'<button type="button" id="ikonSummaryPDF" style="padding:10px 16px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-weight:700">Download A4 PDF</button>'
+        +'</div><div id="ikonSummaryStatus" style="margin:8px 0;color:#475569">Loading marks...</div>'
+        +'<div id="ikonSummaryTableWrap" style="overflow:auto"></div>';
       var first=panel.querySelector('#ikonAdminReviewList');
       if(first){var section=first.closest('section')||first.parentElement;panel.insertBefore(box,section);}
       else panel.insertBefore(box,panel.firstChild);
       el('ikonSummaryReload').addEventListener('click',window.loadIkonAdminMarksSummary);
       el('ikonSummaryPDF').addEventListener('click',window.downloadIkonAdminMarksSummaryPDF);
+      el('ikonSummaryDateFilter').addEventListener('change',renderIkonAdminMarksSummary);
       el('ikonSummaryPaperFilter').addEventListener('change',renderIkonAdminMarksSummary);
       el('ikonSummaryCourseFilter').addEventListener('change',renderIkonAdminMarksSummary);
     }
     return box;
   }
+
   window.loadIkonAdminMarksSummary=function(){
     var box=ensureIkonSummaryPanel();if(!box)return;
-    var status=el('ikonSummaryStatus');if(status)status.textContent='Assignment Marks Summary se marks load ho rahe hain...';
+    var status=el('ikonSummaryStatus');
+    if(status)status.textContent='Assignment Marks Summary se marks load ho rahe hain...';
     fetch(SCRIPT_URL+'?action=assignmentAdminMarksSummary&token='+encodeURIComponent(adminToken)+'&_='+Date.now(),{cache:'no-store'})
       .then(function(r){if(!r.ok)throw new Error('Server response '+r.status);return r.json();})
       .then(function(d){
         if(!d.success)throw new Error(d.message||'Marks Summary load nahi hua.');
         ikonSummaryRows=d.rows||[];
-        [['ikonSummaryPaperFilter',d.papers||[]],['ikonSummaryCourseFilter',d.courses||[]]].forEach(function(pair){
-          var s=el(pair[0]),old=s.value||'ALL';s.innerHTML='<option value="ALL">All '+(pair[0].indexOf('Paper')>=0?'Papers':'Courses')+'</option>'+pair[1].map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');
+        [
+          ['ikonSummaryDateFilter',d.dates||[],'Dates'],
+          ['ikonSummaryPaperFilter',d.papers||[],'Papers'],
+          ['ikonSummaryCourseFilter',d.courses||[],'Courses']
+        ].forEach(function(pair){
+          var s=el(pair[0]),old=s.value||'ALL';
+          s.innerHTML='<option value="ALL">All '+pair[2]+'</option>'+
+            pair[1].map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');
           s.value=pair[1].includes(old)?old:'ALL';
         });
         renderIkonAdminMarksSummary();
       }).catch(function(err){if(status)status.textContent=err.message;});
   };
-  function renderIkonAdminMarksSummary(){
-    var wrap=el('ikonSummaryTableWrap'),status=el('ikonSummaryStatus');if(!wrap)return;
-    var paper=el('ikonSummaryPaperFilter').value,course=el('ikonSummaryCourseFilter').value;
-    var rows=ikonSummaryRows.filter(x=>(paper==='ALL'||x.paper===paper)&&(course==='ALL'||x.course===course));
-    if(status)status.textContent=rows.length+' summary record(s) · Source: Assignment Marks Summary';
-    if(!rows.length){wrap.innerHTML='<p>No marks summary records found for selected filter.</p>';return;}
-    var cols=[['Student','name'],['Reg No','regNo'],['Course','course'],['Paper','paper'],['Challenge','challengeId'],['L1','l1'],['L2','l2'],['L3','l3'],['L4','l4'],['L5 Define','l5'],['Practical','practical'],['Grand Total','grand'],['Percentage','percentage'],['Result','result']];
-    wrap.innerHTML='<table style="width:100%;border-collapse:collapse;min-width:1100px;font-size:13px"><thead><tr>'+cols.map(c=>'<th style="position:sticky;top:0;background:#eaf1ff;border:1px solid #cbd5e1;padding:9px;text-align:left">'+c[0]+'</th>').join('')+'</tr></thead><tbody>'+rows.map(x=>'<tr>'+cols.map(c=>'<td style="border:1px solid #dbe3ef;padding:8px;white-space:nowrap">'+esc(x[c[1]]==null?'':x[c[1]])+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
-  }
-  window.downloadIkonAdminMarksSummaryPDF=function(){
+
+  function getIkonFilteredSummaryRows(){
+    var date=el('ikonSummaryDateFilter')?el('ikonSummaryDateFilter').value:'ALL';
     var paper=el('ikonSummaryPaperFilter')?el('ikonSummaryPaperFilter').value:'ALL';
     var course=el('ikonSummaryCourseFilter')?el('ikonSummaryCourseFilter').value:'ALL';
-    var rows=ikonSummaryRows.filter(x=>(paper==='ALL'||x.paper===paper)&&(course==='ALL'||x.course===course));
+    return ikonSummaryRows.filter(x=>
+      (date==='ALL'||String(x.date||'')===date)&&
+      (paper==='ALL'||x.paper===paper)&&
+      (course==='ALL'||x.course===course)
+    );
+  }
+
+  function getIkonSummaryDateHeading(rows){
+    var selected=el('ikonSummaryDateFilter')?el('ikonSummaryDateFilter').value:'ALL';
+    if(selected!=='ALL')return selected;
+    var dates=Array.from(new Set(rows.map(x=>String(x.date||'').trim()).filter(Boolean)));
+    return dates.length===1?dates[0]:'ALL DATES';
+  }
+
+  function getIkonSummaryColumns(){
+    return [
+      ['Student Name','name'],['Reg No','regNo'],['Course','course'],['Paper','paper'],
+      ['Challenge ID','challengeId'],['L1 / 10','l1'],['L2 / 10','l2'],
+      ['L3 Find Error / 10','l3Find'],['L3 Shuffle / 10','l3Shuffle'],
+      ['L4 Paheli / 5','l4'],['L5 Define / 15','l5'],
+      ['Practical / 40','practical'],['Grand Total / 100','grand'],
+      ['Percentage','percentage'],['Result','result']
+    ];
+  }
+
+  function buildIkonSummaryReport(rows){
+    var cols=getIkonSummaryColumns();
+    var dateHeading=getIkonSummaryDateHeading(rows);
+    var safe= function(v){return esc(v==null?'':v);};
+    var meta='';
+    var papers=Array.from(new Set(rows.map(x=>x.paper).filter(Boolean)));
+    var courses=Array.from(new Set(rows.map(x=>x.course).filter(Boolean)));
+    if(papers.length===1)meta+='Paper: '+safe(papers[0]);
+    else if(papers.length>1)meta+='Papers: '+safe(papers.join(', '));
+    if(courses.length===1)meta+=(meta?' &nbsp; | &nbsp; ':'')+'Course: '+safe(courses[0]);
+    else if(courses.length>1)meta+=(meta?' &nbsp; | &nbsp; ':'')+'Courses: '+safe(courses.join(', '));
+    return '<div class="ikon-report-header" style="text-align:center;margin:8px 0 18px;padding:14px 6px">'
+      +'<div class="ikon-report-institute" style="font-size:28px;font-weight:900;letter-spacing:.5px">IKON INSTITUTE</div>'
+      +'<div class="ikon-report-title" style="font-size:19px;font-weight:800;margin-top:7px">ASSIGNMENT RESULT SUMMARY</div>'
+      +'<div class="ikon-report-date" style="font-size:27px;font-weight:900;text-align:center;margin-top:13px">'+safe(dateHeading)+'</div>'
+      +(meta?'<div class="ikon-report-meta" style="font-size:12px;font-weight:700;margin-top:10px">'+meta+'</div>':'')
+      +'</div>'
+      +'<table class="ikon-report-table" style="width:100%;border-collapse:collapse;min-width:1200px;font-size:12px"><thead><tr>'
+      +cols.map(c=>'<th style="background:#eaf1ff;border:1px solid #aebbd0;padding:9px 5px;text-align:center">'+c[0]+'</th>').join('')
+      +'</tr></thead><tbody>'
+      +rows.map(x=>'<tr>'+cols.map(c=>'<td style="border:1px solid #cbd5e1;padding:8px 5px;text-align:center;white-space:nowrap">'+safe(x[c[1]])+'</td>').join('')+'</tr>').join('')
+      +'</tbody></table>';
+  }
+
+  function renderIkonAdminMarksSummary(){
+    var wrap=el('ikonSummaryTableWrap'),status=el('ikonSummaryStatus');if(!wrap)return;
+    var rows=getIkonFilteredSummaryRows();
+    if(status)status.textContent=rows.length+' student record(s) · Source: Assignment Marks Summary';
+    if(!rows.length){wrap.innerHTML='<p>No marks summary records found for selected filters.</p>';return;}
+    wrap.innerHTML=buildIkonSummaryReport(rows);
+  }
+
+  window.downloadIkonAdminMarksSummaryPDF=function(){
+    var rows=getIkonFilteredSummaryRows();
     if(!rows.length){alert('PDF ke liye summary record nahi mila.');return;}
-    var cols=[['Student','name'],['Reg No','regNo'],['Course','course'],['Paper','paper'],['Challenge','challengeId'],['L1','l1'],['L2','l2'],['L3','l3'],['L4','l4'],['L5 Define','l5'],['Practical','practical'],['Grand Total','grand'],['Percentage','percentage'],['Result','result']];
-    var html='<table><thead><tr>'+cols.map(c=>'<th>'+c[0]+'</th>').join('')+'</tr></thead><tbody>'+rows.map(x=>'<tr>'+cols.map(c=>'<td>'+esc(x[c[1]]==null?'':x[c[1]])+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
-    var w=window.open('','_blank');if(!w){alert('Popup allow karein.');return;}
-    w.document.write('<!doctype html><html><head><title>IKON Assignment Marks Summary</title><style>body{font:12px Arial;padding:20px;color:#17233b}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left}th{background:#eaf1ff}</style></head><body><h1>IKON INSTITUTE</h1><h2>ASSIGNMENT MARKS SUMMARY</h2>'+html+'<p>Generated: '+new Date().toLocaleString()+'</p><script>window.onload=function(){window.print();};<\/script></body></html>');
+    var w=window.open('','_blank');
+    if(!w){alert('Popup allow karein.');return;}
+    var report=buildIkonSummaryReport(rows);
+    w.document.open();
+    w.document.write('<!doctype html><html><head><meta charset="UTF-8"><title>IKON Assignment Result Summary</title>'
+      +'<style>'
+      +'@page{size:A4 landscape;margin:9mm}'
+      +'*{box-sizing:border-box}body{font:9px Arial,sans-serif;color:#17233b;margin:0;padding:8px}'
+      +'.ikon-report-header{text-align:center;margin:0 0 18px;page-break-after:avoid}'
+      +'.ikon-report-institute{font-size:27px;font-weight:900;letter-spacing:.5px}'
+      +'.ikon-report-title{font-size:17px;font-weight:800;margin-top:6px}'
+      +'.ikon-report-date{font-size:25px;font-weight:900;text-align:center;margin-top:12px}'
+      +'.ikon-report-meta{font-size:11px;font-weight:700;margin-top:9px}'
+      +'.ikon-report-table{width:100%;border-collapse:collapse;table-layout:auto;font-size:8px}'
+      +'.ikon-report-table th,.ikon-report-table td{border:1px solid #aebbd0;padding:5px 3px;text-align:center;vertical-align:middle;overflow-wrap:anywhere}'
+      +'.ikon-report-table th{background:#eaf1ff;font-weight:800}'
+      +'.ikon-report-table tbody tr:nth-child(even){background:#f7f9fc}'
+      +'@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}'
+      +'</style></head><body>'+report
+      +'<script>window.onload=function(){window.focus();window.print();};<\\/script>'
+      +'</body></html>');
     w.document.close();
   };
 
