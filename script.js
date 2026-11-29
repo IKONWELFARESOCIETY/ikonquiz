@@ -29530,6 +29530,22 @@ function applyMarksheetResultStyle(root, grade, result){
 //====================================================
 let ikonAssignmentAccessTimer = null;
 let ikonAssignmentIsEnabled = false;
+// True after a student has been verified and the challenge list is loaded.
+// The 5-second access poll must not reopen the registration/PDF cards mid-session.
+let ikonAssignmentStudentSessionLoaded = false;
+
+function hideIkonAssignmentStudentEntryCards() {
+    const login = document.getElementById('assignmentLoginPanel');
+    const info = document.getElementById('assignmentStudentInfo');
+    if (login) {
+        login.style.setProperty('display', 'none', 'important');
+        login.setAttribute('aria-hidden', 'true');
+    }
+    if (info) {
+        info.style.setProperty('display', 'none', 'important');
+        info.setAttribute('aria-hidden', 'true');
+    }
+}
 
 function renderIkonAssignmentAccessWaiting() {
     const login = document.getElementById('assignmentLoginPanel');
@@ -29554,9 +29570,24 @@ function renderIkonAssignmentAccessWaiting() {
 function renderIkonAssignmentAccessOpen() {
     const waiting = document.getElementById('ikonAssignmentWaiting');
     const login = document.getElementById('assignmentLoginPanel');
+    const info = document.getElementById('assignmentStudentInfo');
     const list = document.getElementById('assignmentList');
     if (waiting) waiting.style.display = 'none';
-    if (login) login.style.display = '';
+
+    // Do not let the 5-second access-status poll bring the entry cards back
+    // after the student has already entered the assignment.
+    if (ikonAssignmentStudentSessionLoaded) {
+        hideIkonAssignmentStudentEntryCards();
+    } else {
+        if (login) {
+            login.style.removeProperty('display');
+            login.removeAttribute('aria-hidden');
+        }
+        if (info) {
+            info.style.setProperty('display', 'none', 'important');
+            info.setAttribute('aria-hidden', 'true');
+        }
+    }
     if (list) list.style.display = '';
 }
 
@@ -29607,13 +29638,18 @@ window.openAssignmentPortal = function(){
 
     // Show Assignment Portal as a standalone full-page screen.
     portal.style.display = 'block';
-    // Restore the student access and info panels when the portal is opened again.
+    // A fresh portal visit starts at student registration.
+    ikonAssignmentStudentSessionLoaded = false;
+    // Restore the student access panel for the new visit; keep the result card hidden.
     const accessPanel = document.getElementById('assignmentLoginPanel');
     const studentInfoPanel = document.getElementById('assignmentStudentInfo');
-    if (accessPanel) accessPanel.style.display = '';
+    if (accessPanel) {
+        accessPanel.style.removeProperty('display');
+        accessPanel.removeAttribute('aria-hidden');
+    }
     if (studentInfoPanel) {
-        studentInfoPanel.style.display = '';
-        studentInfoPanel.removeAttribute('aria-hidden');
+        studentInfoPanel.style.setProperty('display', 'none', 'important');
+        studentInfoPanel.setAttribute('aria-hidden', 'true');
     }
     renderIkonAssignmentAccessWaiting();
     startIkonAssignmentAccessPolling();
@@ -29672,13 +29708,20 @@ window.loadAssignmentsForStudent = function(){
       }
       if(!data.success)throw new Error(data.message||'Student record not found.');
       if(!challengeData.success)throw new Error(challengeData.message||'Weekly challenge load nahi hua.');
+      ikonAssignmentStudentSessionLoaded = true;
       const login=document.getElementById('assignmentLoginPanel');
-      if(login) login.style.display='none';
+      if(login) {
+        login.style.setProperty('display', 'none', 'important');
+        login.setAttribute('aria-hidden', 'true');
+      }
       // Once the student record is verified and the assignment challenge is loaded,
       // keep the registration and result-download panels out of the active test view.
       // They are restored only when the Assignment Portal is opened again.
       const studentAccessInfo=document.getElementById('assignmentStudentInfo');
-      if(studentAccessInfo) studentAccessInfo.style.display='none';
+      if(studentAccessInfo) {
+        studentAccessInfo.style.setProperty('display', 'none', 'important');
+        studentAccessInfo.setAttribute('aria-hidden', 'true');
+      }
       // Remove only the decorative person/avatar icon from the Assignment Portal student header.
       // Keep the student name, registration number, course and existing layout unchanged.
       if(!document.getElementById('ikonAssignmentStudentIconFix')){
@@ -29706,7 +29749,7 @@ window.loadAssignmentsForStudent = function(){
       const info=document.getElementById('assignmentStudentInfo');
       if(info){
         info.innerHTML='';
-        info.style.display='none';
+        info.style.setProperty('display', 'none', 'important');
         info.setAttribute('aria-hidden','true');
       }
       const list=document.getElementById('assignmentList');if(!list)throw new Error('Assignment list container not found.');
