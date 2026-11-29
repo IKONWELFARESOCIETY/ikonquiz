@@ -29671,7 +29671,7 @@ window.loadAssignmentsForStudent = function(){
         pdfBtn.type='button';
         pdfBtn.textContent='Download A4 Result PDF';
         pdfBtn.style.cssText='margin-top:10px;padding:10px 16px;border:0;border-radius:8px;background:#17345f;color:#fff;font-weight:700;cursor:pointer';
-        pdfBtn.addEventListener('click',()=>window.downloadIkonAssignmentResultPDF(data.regNo||reg));
+        pdfBtn.addEventListener('click',()=>window.openIkonAssignmentResultPDFOptions(data.regNo||reg));
         info.appendChild(pdfBtn);
       }
       const list=document.getElementById('assignmentList');if(!list)throw new Error('Assignment list container not found.');
@@ -31105,22 +31105,77 @@ window.submitIkonAssignment = window.submitIkonAssignment;
 // IKON ASSIGNMENT - PROFESSIONAL A4 RESULT PDF
 // Uses Assignment Marks Summary; no other portal flow changed.
 //====================================================
-window.downloadIkonAssignmentResultPDF = async function(regNo){
+//====================================================
+// IKON ASSIGNMENT - PROFESSIONAL PAPER-WISE / DATE-WISE A4 RESULT PDF
+//====================================================
+window.openIkonAssignmentResultPDFOptions = function(regNo){
+  const reg=String(regNo||'').trim().toUpperCase();
+  if(!reg){alert('Registration Number missing.');return;}
+  const old=document.getElementById('ikonAssignmentPdfOptions'); if(old) old.remove();
+  const panel=document.createElement('div'); panel.id='ikonAssignmentPdfOptions';
+  panel.style.cssText='position:fixed;inset:0;z-index:999999;background:rgba(8,20,40,.62);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial,sans-serif';
+  panel.innerHTML=`<div style="background:#fff;width:min(440px,100%);border-radius:16px;padding:22px;box-shadow:0 20px 60px #0005;color:#172033">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h3 style="margin:0;color:#17345f">Download Assignment Result</h3><button type="button" id="ikonPdfClose" style="border:0;background:#eef2f7;border-radius:8px;padding:7px 11px;cursor:pointer">✕</button></div>
+    <p style="font-size:12px;color:#64748b;margin:7px 0 18px">Paper aur date range select karke A4 PDF banayein.</p>
+    <label style="display:block;font-size:12px;font-weight:700;margin:10px 0 6px">Paper</label><select id="ikonPdfPaper" style="width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:8px"><option value="ALL">All Papers</option></select>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"><div><label style="display:block;font-size:12px;font-weight:700;margin:0 0 6px">From Date</label><input id="ikonPdfFrom" type="date" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:8px"></div><div><label style="display:block;font-size:12px;font-weight:700;margin:0 0 6px">To Date</label><input id="ikonPdfTo" type="date" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:8px"></div></div>
+    <p style="font-size:11px;color:#64748b;margin:12px 0">Date blank chhodne par sabhi available dates include hongi.</p>
+    <button type="button" id="ikonPdfGenerate" style="width:100%;margin-top:8px;padding:12px;border:0;border-radius:9px;background:#17345f;color:white;font-weight:700;cursor:pointer">Generate A4 PDF</button>
+  </div>`;
+  document.body.appendChild(panel);
+  panel.querySelector('#ikonPdfClose').onclick=()=>panel.remove();
+  panel.addEventListener('click',e=>{if(e.target===panel)panel.remove();});
+  const base=typeof SCRIPT_URL!=='undefined'?SCRIPT_URL:'';
+  if(!base){alert('Apps Script URL not found.');panel.remove();return;}
+  fetch(base+'?action=assignmentResultSummary&regNo='+encodeURIComponent(reg)+'&_='+Date.now(),{cache:'no-store'})
+    .then(r=>r.json()).then(data=>{
+      if(!data.success)throw new Error(data.message||'Result load nahi hua.');
+      const sel=panel.querySelector('#ikonPdfPaper');
+      [...new Set((data.rows||[]).map(r=>String(r.paper||'').trim()).filter(Boolean))].sort().forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=p;sel.appendChild(o);});
+      if(!(data.rows||[]).length)throw new Error('Is Registration Number ka result Summary sheet mein nahi mila.');
+    }).catch(err=>{alert('Result Error: '+err.message);panel.remove();});
+  panel.querySelector('#ikonPdfGenerate').onclick=()=>{
+    const paper=panel.querySelector('#ikonPdfPaper').value;
+    const fromDate=panel.querySelector('#ikonPdfFrom').value;
+    const toDate=panel.querySelector('#ikonPdfTo').value;
+    if(fromDate&&toDate&&fromDate>toDate){alert('From Date, To Date se baad nahi ho sakti.');return;}
+    panel.remove(); window.downloadIkonAssignmentResultPDF(reg,{paper,fromDate,toDate});
+  };
+};
+
+window.downloadIkonAssignmentResultPDF = async function(regNo,filters){
   const reg=String(regNo||'').trim().toUpperCase();
   if(!reg){alert('Registration Number missing.');return;}
   const base=typeof SCRIPT_URL!=='undefined'?SCRIPT_URL:'';
   if(!base){alert('Apps Script URL not found.');return;}
+  filters=filters||{};
   try{
-    const res=await fetch(base+'?action=assignmentResultSummary&regNo='+encodeURIComponent(reg)+'&_='+Date.now(),{cache:'no-store'});
+    const qs=new URLSearchParams({action:'assignmentResultSummary',regNo:reg,paper:filters.paper||'ALL',fromDate:filters.fromDate||'',toDate:filters.toDate||'',_:String(Date.now())});
+    const res=await fetch(base+'?'+qs.toString(),{cache:'no-store'});
     const data=await res.json();
     if(!data.success) throw new Error(data.message||'Result load nahi hua.');
-    if(!data.rows||!data.rows.length) throw new Error('Is Registration Number ka result Summary sheet mein nahi mila.');
+    if(!data.rows||!data.rows.length) throw new Error('Selected paper/date range mein koi result nahi mila.');
     const esc=v=>String(v==null||v===''?'--':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    const rows=data.rows;
-    const first=rows[0];
-    const tableRows=rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.paper)}</td><td>${esc(r.challengeId)}</td><td>${esc(r.l1)} / ${esc(r.l1t)}</td><td>${esc(r.l2)} / ${esc(r.l2t)}</td><td>${esc(r.l3)} / ${esc(r.l3t)}</td><td>${esc(r.l4)} / ${esc(r.l4t)}</td><td>${esc(r.l5)} / ${esc(r.l5t)}</td><td>${esc(r.practical)} / ${esc(r.practicalTotal)}</td><td><b>${esc(r.grand)}</b></td><td>${esc(r.percentage)}%</td><td>${esc(r.result)}</td></tr>`).join('');
+    const rows=data.rows, first=rows[0];
+    const paperTitle=(filters.paper&&filters.paper!=='ALL')?filters.paper:'All Papers';
+    const dateTitle=(filters.fromDate||filters.toDate)?((filters.fromDate||'Beginning')+' to '+(filters.toDate||'Latest')):'All Dates';
+    const tableRows=rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.date)}</td><td>${esc(r.paper)}</td><td>${esc(r.challengeId)}</td><td>${esc(r.l1)} / ${esc(r.l1t)}</td><td>${esc(r.l2)} / ${esc(r.l2t)}</td><td>${esc(r.l3)} / ${esc(r.l3t)}</td><td>${esc(r.l4)} / ${esc(r.l4t)}</td><td>${esc(r.l5)} / ${esc(r.l5t)}</td><td>${esc(r.practical)} / ${esc(r.practicalTotal)}</td><td><b>${esc(r.grand)}</b></td><td>${esc(r.percentage)}%</td><td>${esc(r.result)}</td></tr>`).join('');
+    const logo='https://raw.githubusercontent.com/IKONWELFARESOCIETY/ikonquiz/main/ikon.jpg';
     const w=window.open('','_blank'); if(!w) throw new Error('Please allow pop-ups to download PDF.');
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>IKON Assignment Result - ${esc(reg)}</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;margin:0}.head{background:#142b52;color:#fff;padding:18px 22px;border-radius:8px}.head h1{margin:0;font-size:22px;letter-spacing:1px}.head p{margin:5px 0 0;font-size:11px}.student{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:16px 0}.field{border:1px solid #d9e0eb;padding:9px;border-radius:6px;font-size:11px}.field b{display:block;color:#64748b;font-size:9px;text-transform:uppercase;margin-bottom:4px}.section{font-size:13px;font-weight:bold;margin:14px 0 8px}table{width:100%;border-collapse:collapse;font-size:9px}th{background:#eaf0f8;color:#1e3152;text-align:left}th,td{border:1px solid #cfd7e3;padding:7px 5px}tr:nth-child(even){background:#f8fafc}.note{font-size:9px;color:#64748b;margin-top:18px}.sign{display:flex;justify-content:space-between;margin-top:38px;font-size:10px}.sign span{border-top:1px solid #64748b;padding-top:6px;width:150px;text-align:center}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><div class="head"><h1>IKON INSTITUTE</h1><p>A SYMBOL OF SUCCESS · ASSIGNMENT PERFORMANCE REPORT</p></div><div class="student"><div class="field"><b>Student Name</b>${esc(first.name)}</div><div class="field"><b>Registration Number</b>${esc(first.regNo)}</div><div class="field"><b>Course</b>${esc(first.course)}</div></div><div class="section">LEVEL-WISE PERFORMANCE</div><table><thead><tr><th>#</th><th>Paper</th><th>Challenge ID</th><th>Level 1 MCQ</th><th>Level 2 Word Find</th><th>Level 3 Practical</th><th>Level 4 Paheli</th><th>Level 5 Define</th><th>Practical</th><th>Grand Total</th><th>%</th><th>Result</th></tr></thead><tbody>${tableRows}</tbody></table><div class="note">Level 3 practical task marks are shown as recorded in the Summary. This report is generated from Assignment Marks Summary.</div><div class="sign"><span>Instructor Signature</span><span>IKON Management</span></div><script>window.onload=()=>setTimeout(()=>window.print(),400);<\/script></body></html>`);
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>IKON Assignment Result - ${esc(reg)}</title><style>
+      @page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .top{border-bottom:3px solid #d6a84f;padding:0 0 10px;display:flex;align-items:center;gap:15px}.logo{width:72px;height:72px;object-fit:contain}.brand h1{margin:0;color:#17345f;font-size:23px;letter-spacing:1.5px}.brand .tag{font-size:10px;color:#a47b2e;font-weight:bold;letter-spacing:2px;margin-top:4px}.brand .sub{font-size:10px;color:#64748b;margin-top:5px}
+      .report-title{text-align:center;margin:13px 0 12px}.report-title h2{margin:0;color:#17345f;font-size:16px;letter-spacing:.5px}.report-title p{margin:5px 0 0;color:#64748b;font-size:10px}
+      .student{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;margin:12px 0}.field{border:1px solid #d9e0eb;padding:8px 10px;border-radius:5px;font-size:10px;min-height:37px}.field b{display:block;color:#64748b;font-size:8px;text-transform:uppercase;margin-bottom:4px;letter-spacing:.5px}
+      .section{font-size:11px;font-weight:bold;color:#17345f;margin:12px 0 7px;border-left:3px solid #d6a84f;padding-left:7px}table{width:100%;border-collapse:collapse;font-size:8px}thead{display:table-header-group}th{background:#17345f;color:#fff;text-align:center;font-size:7.5px;letter-spacing:.2px}th,td{border:1px solid #cbd5e1;padding:6px 4px;text-align:center}tbody tr:nth-child(even){background:#f3f6fa}.result{font-weight:bold}.foot{display:flex;justify-content:space-between;align-items:end;margin-top:22px;font-size:9px;color:#64748b}.sign{border-top:1px solid #64748b;padding-top:5px;width:145px;text-align:center;color:#334155}.generated{font-size:8px;color:#64748b;text-align:right;margin-top:12px}
+      @media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}tr{break-inside:avoid}}
+    </style></head><body>
+      <div class="top"><img class="logo" src="${logo}" alt="IKON Logo"><div class="brand"><h1>IKON INSTITUTE</h1><div class="tag">A SYMBOL OF SUCCESS</div><div class="sub">STUDENT ASSIGNMENT PERFORMANCE REPORT</div></div></div>
+      <div class="report-title"><h2>ASSIGNMENT RESULT STATEMENT</h2><p>Paper: <b>${esc(paperTitle)}</b> &nbsp; | &nbsp; Date Range: <b>${esc(dateTitle)}</b></p></div>
+      <div class="student"><div class="field"><b>Student Name</b>${esc(first.name)}</div><div class="field"><b>Registration Number</b>${esc(first.regNo)}</div><div class="field"><b>Course</b>${esc(first.course)}</div></div>
+      <div class="section">CHALLENGE-WISE PERFORMANCE</div><table><thead><tr><th>#</th><th>Date</th><th>Paper</th><th>Challenge ID</th><th>Level 1<br>MCQ</th><th>Level 2<br>Word Find</th><th>Level 3</th><th>Level 4<br>Paheli</th><th>Level 5<br>Define</th><th>Practical</th><th>Grand<br>Total</th><th>%</th><th>Result</th></tr></thead><tbody>${tableRows}</tbody></table>
+      <div class="generated">Generated on: ${esc(new Date().toLocaleString())}</div><div class="foot"><div class="sign">Instructor Signature</div><div class="sign">IKON Management</div></div>
+      <script>window.onload=()=>{const im=document.querySelector('.logo');const go=()=>setTimeout(()=>window.print(),350);if(im.complete)go();else{im.onload=go;im.onerror=go;}};<\/script></body></html>`);
     w.document.close();
   }catch(err){alert('PDF Error: '+err.message);}
 };
