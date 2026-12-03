@@ -271,15 +271,22 @@ content="2AERPUx5KW7XJhm7Hh3g1vVLXC5nzXZoMIcmWN2VGlQ">
 @media(prefers-reduced-motion:reduce){.ikon-winner-card{animation:none!important}}
 
 /* ===== IKON PROJECT VIEWER: LARGE RESPONSIVE PREVIEW ===== */
-#ikonStudentProjectsPanel{padding:8px 12px!important}
-#ikonStudentProjectsPanel>div{width:100%!important;max-width:1800px!important;margin:0 auto!important}
-#ikonProjectInlineViewer{width:100%!important}
-#ikonProjectViewerContent{width:100%!important;height:calc(100dvh - 125px)!important;min-height:560px!important;max-height:1400px!important}
-#ikonProjectViewerFrame{width:100%!important;height:100%!important;min-height:560px!important}
+#ikonStudentProjectsPanel{position:fixed!important;inset:0!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;margin:0!important;padding:10px!important;box-sizing:border-box!important;overflow:auto!important;z-index:2147483000!important;background:#f3f7fc!important}
+#ikonStudentProjectsPanel>.ikon-project-panel-inner{display:flex!important;flex-direction:column!important;width:100%!important;max-width:none!important;height:100%!important;min-height:0!important;margin:0!important}
+#ikonProjectInlineViewer{width:100%!important;flex:1 1 auto!important;min-height:0!important;margin:8px 0 0!important;display:flex;flex-direction:column;}
+#ikonProjectViewerContent{width:100%!important;height:calc(100dvh - 105px)!important;min-height:calc(100dvh - 105px)!important;max-height:none!important;flex:1 1 auto!important}
+#ikonProjectViewerFrame{display:block!important;width:100%!important;height:100%!important;min-height:calc(100dvh - 105px)!important;border:0!important}
+#ikonStudentProjectsPanel.ikon-project-preview-mode{overflow:hidden!important;padding:6px!important}
+#ikonStudentProjectsPanel.ikon-project-preview-mode>.ikon-project-panel-inner{height:100%!important}
+#ikonStudentProjectsPanel.ikon-project-preview-mode #ikonProjectInlineViewer{height:100%!important;min-height:0!important;margin:0!important}
+#ikonStudentProjectsPanel.ikon-project-preview-mode #ikonProjectViewerContent{height:calc(100dvh - 62px)!important;min-height:calc(100dvh - 62px)!important}
+#ikonStudentProjectsPanel.ikon-project-preview-mode #ikonProjectViewerFrame{height:100%!important;min-height:calc(100dvh - 62px)!important}
 @media(max-width:700px){
   #ikonStudentProjectsPanel{padding:5px!important}
-  #ikonProjectViewerContent{height:calc(100dvh - 145px)!important;min-height:420px!important}
-  #ikonProjectViewerFrame{min-height:420px!important}
+  #ikonProjectViewerContent{height:calc(100dvh - 100px)!important;min-height:calc(100dvh - 100px)!important}
+  #ikonProjectViewerFrame{min-height:calc(100dvh - 100px)!important}
+  #ikonStudentProjectsPanel.ikon-project-preview-mode #ikonProjectViewerContent{height:calc(100dvh - 58px)!important;min-height:calc(100dvh - 58px)!important}
+  #ikonStudentProjectsPanel.ikon-project-preview-mode #ikonProjectViewerFrame{min-height:calc(100dvh - 58px)!important}
 }
 </style>
 </head>
@@ -426,8 +433,8 @@ content="2AERPUx5KW7XJhm7Hh3g1vVLXC5nzXZoMIcmWN2VGlQ">
 </div>
 
 <div id="ikonStudentProjectsPanel" class="hidden" style="display:none;position:fixed;inset:0;z-index:1000002;width:100%;height:100dvh;max-width:none;margin:0;text-align:left;background:#f3f7fc;border:0;border-radius:0;padding:8px 12px;box-sizing:border-box;overflow:auto">
-  <div style="width:100%;max-width:1800px;margin:0 auto">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid #d9e5f5;border-radius:15px;padding:14px 18px;position:sticky;top:0;z-index:5;box-shadow:0 5px 18px rgba(20,50,90,.07)">
+  <div class="ikon-project-panel-inner" style="width:100%;max-width:none;margin:0 auto">
+    <div id="ikonStudentProjectsHeader" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid #d9e5f5;border-radius:15px;padding:14px 18px;position:sticky;top:0;z-index:5;box-shadow:0 5px 18px rgba(20,50,90,.07)">
       <div><h3 style="margin:0;color:#17345f">📁 My Projects</h3><p style="margin:5px 0 0;color:#64748b;font-size:13px">Aapke course, batch aur section ke assigned projects</p></div>
       <button type="button" class="secondary" style="width:auto;margin:0;padding:8px 14px" onclick="ikonCloseStudentProjects()">✕ Close</button>
     </div>
@@ -6407,6 +6414,9 @@ After successfully submitting one paper, please refresh the website (F5) before 
   const IKON_PROJECT_API = 'https://script.google.com/macros/s/AKfycbxvJs4QgvlSBAbcg5zuRyS8TeAzAt-en0h5Kb0V_FUtR6r3HVk-XOxchf0EnKiqEhbr6w/exec';
   const byId = id => document.getElementById(id);
   let previousLoginDisplay = '';
+  // Move the project overlay directly under BODY so transformed portal containers cannot constrain its size.
+  const projectPanelForPortal = byId('ikonStudentProjectsPanel');
+  if(projectPanelForPortal && projectPanelForPortal.parentElement !== document.body){ document.body.appendChild(projectPanelForPortal); }
   function safeText(value){ return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
   function getDriveFileId(project){
     if(project && project.fileId) return String(project.fileId).trim();
@@ -6427,7 +6437,10 @@ After successfully submitting one paper, please refresh the website (F5) before 
     }
     title.textContent=String(project.title || project.fileName || 'Project Preview');
     frame.src='https://drive.google.com/file/d/'+encodeURIComponent(id)+'/preview';
-    viewer.style.display='block';
+    viewer.style.display='flex';
+    const panel=byId('ikonStudentProjectsPanel');
+    panel.classList.add('ikon-project-preview-mode');
+    ['ikonStudentProjectsHeader','ikonStudentProjectsStatus','ikonStudentProjectsIdentity','ikonStudentProjectsList'].forEach(id=>{const el=byId(id);if(el)el.style.display='none';});
     viewer.scrollIntoView({behavior:'smooth',block:'start'});
   };
   window.ikonCloseProjectPreview = function(){
@@ -6435,6 +6448,11 @@ After successfully submitting one paper, please refresh the website (F5) before 
     const frame=byId('ikonProjectViewerFrame');
     if(frame) frame.src='about:blank';
     if(viewer) viewer.style.display='none';
+    const panel=byId('ikonStudentProjectsPanel');
+    if(panel){
+      panel.classList.remove('ikon-project-preview-mode');
+      ['ikonStudentProjectsHeader','ikonStudentProjectsStatus','ikonStudentProjectsIdentity','ikonStudentProjectsList'].forEach(id=>{const el=byId(id);if(el)el.style.display='';});
+    }
   };
   window.ikonOpenStudentProjects = async function(){
     const panel=byId('ikonStudentProjectsPanel'), status=byId('ikonStudentProjectsStatus');
