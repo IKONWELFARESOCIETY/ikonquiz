@@ -6385,10 +6385,19 @@ After successfully submitting one paper, please refresh the website (F5) before 
   window.ikonOpenStudentProjects = async function(){
     const panel=byId('ikonStudentProjectsPanel'), status=byId('ikonStudentProjectsStatus');
     const regInput=byId('regNo');
-    const regValue = regInput ? regInput.value : (typeof window.regNo === 'string' ? window.regNo : '');
+    // My Projects can be opened directly from the home page. If the
+    // Registration Number field is empty, ask for it here instead of
+    // stopping with an alert. Do not depend on window.regNo because an
+    // element with id=regNo may expose a DOM element on window.
+    let regValue = regInput ? regInput.value : '';
+    if(!String(regValue == null ? '' : regValue).trim()){
+      regValue = window.prompt('Apna Registration Number enter karein:') || '';
+      if(regInput && String(regValue).trim()) regInput.value = String(regValue).trim();
+    }
     const reg = String(regValue == null ? '' : regValue).trim();
-    if(!reg){ alert('Pehle apna Registration Number enter karein.'); if(regInput) regInput.focus(); return; }
+    if(!reg){ return; }
     panel.classList.remove('hidden');
+    panel.scrollIntoView({behavior:'smooth',block:'start'});
     status.textContent='Projects loading...';
     byId('ikonStudentProjectsIdentity').textContent='';
     byId('ikonStudentProjectsList').innerHTML='';
