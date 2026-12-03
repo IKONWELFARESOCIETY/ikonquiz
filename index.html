@@ -269,6 +269,18 @@ content="2AERPUx5KW7XJhm7Hh3g1vVLXC5nzXZoMIcmWN2VGlQ">
   .ikon-step-connector{width:8px!important;flex:0 0 8px!important}
 }
 @media(prefers-reduced-motion:reduce){.ikon-winner-card{animation:none!important}}
+
+/* ===== IKON PROJECT VIEWER: LARGE RESPONSIVE PREVIEW ===== */
+#ikonStudentProjectsPanel{padding:8px 12px!important}
+#ikonStudentProjectsPanel>div{width:100%!important;max-width:1800px!important;margin:0 auto!important}
+#ikonProjectInlineViewer{width:100%!important}
+#ikonProjectViewerContent{width:100%!important;height:calc(100dvh - 125px)!important;min-height:560px!important;max-height:1400px!important}
+#ikonProjectViewerFrame{width:100%!important;height:100%!important;min-height:560px!important}
+@media(max-width:700px){
+  #ikonStudentProjectsPanel{padding:5px!important}
+  #ikonProjectViewerContent{height:calc(100dvh - 145px)!important;min-height:420px!important}
+  #ikonProjectViewerFrame{min-height:420px!important}
+}
 </style>
 </head>
 <body>
@@ -413,8 +425,8 @@ content="2AERPUx5KW7XJhm7Hh3g1vVLXC5nzXZoMIcmWN2VGlQ">
     </div>
 </div>
 
-<div id="ikonStudentProjectsPanel" class="hidden" style="display:none;position:fixed;inset:0;z-index:1000002;width:100%;height:100dvh;max-width:none;margin:0;text-align:left;background:#f3f7fc;border:0;border-radius:0;padding:clamp(12px,2.5vw,28px);box-sizing:border-box;overflow:auto">
-  <div style="max-width:1100px;margin:0 auto">
+<div id="ikonStudentProjectsPanel" class="hidden" style="display:none;position:fixed;inset:0;z-index:1000002;width:100%;height:100dvh;max-width:none;margin:0;text-align:left;background:#f3f7fc;border:0;border-radius:0;padding:8px 12px;box-sizing:border-box;overflow:auto">
+  <div style="width:100%;max-width:1800px;margin:0 auto">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid #d9e5f5;border-radius:15px;padding:14px 18px;position:sticky;top:0;z-index:5;box-shadow:0 5px 18px rgba(20,50,90,.07)">
       <div><h3 style="margin:0;color:#17345f">📁 My Projects</h3><p style="margin:5px 0 0;color:#64748b;font-size:13px">Aapke course, batch aur section ke assigned projects</p></div>
       <button type="button" class="secondary" style="width:auto;margin:0;padding:8px 14px" onclick="ikonCloseStudentProjects()">✕ Close</button>
@@ -422,13 +434,13 @@ content="2AERPUx5KW7XJhm7Hh3g1vVLXC5nzXZoMIcmWN2VGlQ">
     <div id="ikonStudentProjectsStatus" style="font-size:13px;color:#64748b;margin:14px 0">Projects loading...</div>
     <div id="ikonStudentProjectsIdentity" style="font-size:13px;color:#334155;margin-bottom:10px"></div>
     <div id="ikonStudentProjectsList"></div>
-    <section id="ikonProjectInlineViewer" style="display:none;margin:18px 0;background:#fff;border:1px solid #d7e1ef;border-radius:15px;overflow:hidden;box-shadow:0 8px 24px rgba(20,50,90,.08)">
+    <section id="ikonProjectInlineViewer" style="display:none;width:100%;margin:10px 0;background:#fff;border:1px solid #d7e1ef;border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(20,50,90,.08);box-sizing:border-box">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 15px;background:#eaf1fb;border-bottom:1px solid #d7e1ef">
         <strong id="ikonProjectViewerTitle" style="color:#17345f;overflow-wrap:anywhere">Project Preview</strong>
         <button type="button" class="secondary" style="width:auto;margin:0;padding:7px 12px" onclick="ikonCloseProjectPreview()">Close Preview</button>
       </div>
-      <div id="ikonProjectViewerContent" style="height:min(75dvh,850px);min-height:360px;background:#e5e7eb">
-        <iframe id="ikonProjectViewerFrame" title="IKON Project Preview" style="display:block;width:100%;height:100%;border:0;background:#fff" allow="autoplay"></iframe>
+      <div id="ikonProjectViewerContent" style="width:100%;height:calc(100dvh - 125px);min-height:560px;max-height:1400px;background:#1f1f1f">
+        <iframe id="ikonProjectViewerFrame" title="IKON Project Preview" style="display:block;width:100%;height:100%;min-height:560px;border:0;background:#1f1f1f" allow="autoplay"></iframe>
       </div>
     </section>
   </div>
