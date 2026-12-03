@@ -409,14 +409,25 @@ content="2AERPUx5KW7XJhm7Hh3g1vVLXC5nzXZoMIcmWN2VGlQ">
 
 <!-- ================= STUDENT PROJECT LIBRARY ================= -->
 <button type="button" class="secondary" id="studentProjectsHomeBtn" onclick="ikonOpenStudentProjects()">📁 My Projects</button>
-<div id="ikonStudentProjectsPanel" class="hidden" style="width:100%;max-width:760px;margin:18px auto 0;text-align:left;background:#f8fbff;border:1px solid #d9e5f5;border-radius:16px;padding:18px;box-sizing:border-box">
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-    <div><h3 style="margin:0;color:#17345f">📁 My Projects</h3><p style="margin:5px 0 0;color:#64748b;font-size:13px">Aapke course, batch aur section ke assigned projects</p></div>
-    <button type="button" class="secondary" style="width:auto;margin:0;padding:8px 12px" onclick="ikonCloseStudentProjects()">Close</button>
+<div id="ikonStudentProjectsPanel" class="hidden" style="display:none;position:fixed;inset:0;z-index:1000002;width:100%;height:100dvh;max-width:none;margin:0;text-align:left;background:#f3f7fc;border:0;border-radius:0;padding:clamp(12px,2.5vw,28px);box-sizing:border-box;overflow:auto">
+  <div style="max-width:1100px;margin:0 auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid #d9e5f5;border-radius:15px;padding:14px 18px;position:sticky;top:0;z-index:5;box-shadow:0 5px 18px rgba(20,50,90,.07)">
+      <div><h3 style="margin:0;color:#17345f">📁 My Projects</h3><p style="margin:5px 0 0;color:#64748b;font-size:13px">Aapke course, batch aur section ke assigned projects</p></div>
+      <button type="button" class="secondary" style="width:auto;margin:0;padding:8px 14px" onclick="ikonCloseStudentProjects()">✕ Close</button>
+    </div>
+    <div id="ikonStudentProjectsStatus" style="font-size:13px;color:#64748b;margin:14px 0">Projects loading...</div>
+    <div id="ikonStudentProjectsIdentity" style="font-size:13px;color:#334155;margin-bottom:10px"></div>
+    <div id="ikonStudentProjectsList"></div>
+    <section id="ikonProjectInlineViewer" style="display:none;margin:18px 0;background:#fff;border:1px solid #d7e1ef;border-radius:15px;overflow:hidden;box-shadow:0 8px 24px rgba(20,50,90,.08)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 15px;background:#eaf1fb;border-bottom:1px solid #d7e1ef">
+        <strong id="ikonProjectViewerTitle" style="color:#17345f;overflow-wrap:anywhere">Project Preview</strong>
+        <button type="button" class="secondary" style="width:auto;margin:0;padding:7px 12px" onclick="ikonCloseProjectPreview()">Close Preview</button>
+      </div>
+      <div id="ikonProjectViewerContent" style="height:min(75dvh,850px);min-height:360px;background:#e5e7eb">
+        <iframe id="ikonProjectViewerFrame" title="IKON Project Preview" style="display:block;width:100%;height:100%;border:0;background:#fff" allow="autoplay"></iframe>
+      </div>
+    </section>
   </div>
-  <div id="ikonStudentProjectsStatus" style="font-size:13px;color:#64748b;margin:14px 0">Projects loading...</div>
-  <div id="ikonStudentProjectsIdentity" style="font-size:13px;color:#334155;margin-bottom:10px"></div>
-  <div id="ikonStudentProjectsList"></div>
 </div>
     </div>
 </div>
@@ -6381,26 +6392,58 @@ After successfully submitting one paper, please refresh the website (F5) before 
 (function(){
   const IKON_PROJECT_API = 'https://script.google.com/macros/s/AKfycbxvJs4QgvlSBAbcg5zuRyS8TeAzAt-en0h5Kb0V_FUtR6r3HVk-XOxchf0EnKiqEhbr6w/exec';
   const byId = id => document.getElementById(id);
+  let previousLoginDisplay = '';
   function safeText(value){ return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+  function getDriveFileId(project){
+    if(project && project.fileId) return String(project.fileId).trim();
+    const url=String(project && project.fileUrl || '');
+    let match=url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if(!match) match=url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if(!match) match=url.match(/\/d\/([a-zA-Z0-9_-]+)/);
+    return match ? match[1] : '';
+  }
+  window.ikonOpenProjectPreview = function(project){
+    const id=getDriveFileId(project);
+    const viewer=byId('ikonProjectInlineViewer');
+    const frame=byId('ikonProjectViewerFrame');
+    const title=byId('ikonProjectViewerTitle');
+    if(!id){
+      byId('ikonStudentProjectsStatus').textContent='Is file ka Google Drive ID nahi mila. Admin se file URL check karwayein.';
+      return;
+    }
+    title.textContent=String(project.title || project.fileName || 'Project Preview');
+    frame.src='https://drive.google.com/file/d/'+encodeURIComponent(id)+'/preview';
+    viewer.style.display='block';
+    viewer.scrollIntoView({behavior:'smooth',block:'start'});
+  };
+  window.ikonCloseProjectPreview = function(){
+    const viewer=byId('ikonProjectInlineViewer');
+    const frame=byId('ikonProjectViewerFrame');
+    if(frame) frame.src='about:blank';
+    if(viewer) viewer.style.display='none';
+  };
   window.ikonOpenStudentProjects = async function(){
     const panel=byId('ikonStudentProjectsPanel'), status=byId('ikonStudentProjectsStatus');
     const regInput=byId('regNo');
-    // My Projects can be opened directly from the home page. If the
-    // Registration Number field is empty, ask for it here instead of
-    // stopping with an alert. Do not depend on window.regNo because an
-    // element with id=regNo may expose a DOM element on window.
-    let regValue = regInput ? regInput.value : '';
+    let regValue=regInput ? regInput.value : '';
     if(!String(regValue == null ? '' : regValue).trim()){
-      regValue = window.prompt('Apna Registration Number enter karein:') || '';
-      if(regInput && String(regValue).trim()) regInput.value = String(regValue).trim();
+      regValue=window.prompt('Apna Registration Number enter karein:') || '';
     }
-    const reg = String(regValue == null ? '' : regValue).trim();
-    if(!reg){ return; }
+    const reg=String(regValue == null ? '' : regValue).trim();
+    if(!reg) return;
+    if(regInput) regInput.value=reg;
+    const loginPage=byId('loginPage');
+    if(loginPage){
+      previousLoginDisplay=loginPage.style.display;
+      loginPage.style.display='none';
+    }
     panel.classList.remove('hidden');
-    panel.scrollIntoView({behavior:'smooth',block:'start'});
+    panel.style.display='block';
+    document.body.style.overflow='hidden';
     status.textContent='Projects loading...';
     byId('ikonStudentProjectsIdentity').textContent='';
     byId('ikonStudentProjectsList').innerHTML='';
+    window.ikonCloseProjectPreview();
     try{
       const url=new URL(IKON_PROJECT_API);
       url.searchParams.set('action','projectStudentList');
@@ -6418,14 +6461,26 @@ After successfully submitting one paper, please refresh the website (F5) before 
         data.projects.forEach(project=>{
           const card=document.createElement('article');
           card.style.cssText='background:#fff;border:1px solid #dce5f1;border-radius:13px;padding:15px;margin:12px 0;box-shadow:0 5px 16px rgba(20,50,90,.05)';
-          card.innerHTML='<h4 style="margin:0 0 8px;color:#17345f;font-size:16px">'+safeText(project.title)+'</h4><div style="white-space:pre-wrap;line-height:1.6;font-size:14px;color:#475569">'+safeText(project.description || '')+'</div><div style="font-size:12px;color:#64748b;margin:9px 0">File: '+safeText(project.fileName || 'Project attachment')+'</div><a href="'+safeText(project.fileUrl)+'" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#0f766e;color:white;text-decoration:none;padding:10px 14px;border-radius:9px;font-weight:700;font-size:13px">Open / View Project</a>';
+          const heading=document.createElement('h4'); heading.textContent=project.title || 'Project'; heading.style.cssText='margin:0 0 8px;color:#17345f;font-size:16px';
+          const description=document.createElement('div'); description.textContent=project.description || ''; description.style.cssText='white-space:pre-wrap;line-height:1.6;font-size:14px;color:#475569';
+          const file=document.createElement('div'); file.textContent='File: '+(project.fileName || 'Project attachment'); file.style.cssText='font-size:12px;color:#64748b;margin:9px 0';
+          const button=document.createElement('button'); button.type='button'; button.textContent='View Project'; button.style.cssText='display:inline-block;background:#0f766e;color:white;border:0;padding:10px 16px;border-radius:9px;font-weight:700;font-size:13px;cursor:pointer';
+          button.addEventListener('click',()=>window.ikonOpenProjectPreview(project));
+          card.append(heading,description,file,button);
           list.appendChild(card);
         });
       }
       status.textContent=data.projects.length+' published project(s) found.';
     }catch(error){ status.textContent=error && error.message ? error.message : 'Projects load nahi ho paye. Internet connection check karein.'; }
   };
-  window.ikonCloseStudentProjects = function(){ byId('ikonStudentProjectsPanel').classList.add('hidden'); };
+  window.ikonCloseStudentProjects = function(){
+    window.ikonCloseProjectPreview();
+    byId('ikonStudentProjectsPanel').style.display='none';
+    byId('ikonStudentProjectsPanel').classList.add('hidden');
+    const loginPage=byId('loginPage');
+    if(loginPage) loginPage.style.display=previousLoginDisplay;
+    document.body.style.overflow='';
+  };
 })();
 </script>
 </body>
