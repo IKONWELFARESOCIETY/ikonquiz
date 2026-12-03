@@ -406,6 +406,18 @@ content="2AERPUx5KW7XJhm7Hh3g1vVLXC5nzXZoMIcmWN2VGlQ">
 </button>
 
 <button type="button" class="secondary" id="assignmentHomeBtn" onclick="openAssignmentPortal()">📚 Assignment</button>
+
+<!-- ================= STUDENT PROJECT LIBRARY ================= -->
+<button type="button" class="secondary" id="studentProjectsHomeBtn" onclick="ikonOpenStudentProjects()">📁 My Projects</button>
+<div id="ikonStudentProjectsPanel" class="hidden" style="width:100%;max-width:760px;margin:18px auto 0;text-align:left;background:#f8fbff;border:1px solid #d9e5f5;border-radius:16px;padding:18px;box-sizing:border-box">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <div><h3 style="margin:0;color:#17345f">📁 My Projects</h3><p style="margin:5px 0 0;color:#64748b;font-size:13px">Aapke course, batch aur section ke assigned projects</p></div>
+    <button type="button" class="secondary" style="width:auto;margin:0;padding:8px 12px" onclick="ikonCloseStudentProjects()">Close</button>
+  </div>
+  <div id="ikonStudentProjectsStatus" style="font-size:13px;color:#64748b;margin:14px 0">Projects loading...</div>
+  <div id="ikonStudentProjectsIdentity" style="font-size:13px;color:#334155;margin-bottom:10px"></div>
+  <div id="ikonStudentProjectsList"></div>
+</div>
     </div>
 </div>
 
@@ -6364,5 +6376,47 @@ After successfully submitting one paper, please refresh the website (F5) before 
   </div>
   <div id="ikonLeaderboardPrintArea"><div id="ikonLeaderboardTable"></div></div>
 </div>
+<script>
+/* IKON Student Projects — integrated into the existing Exam Portal */
+(function(){
+  const IKON_PROJECT_API = 'https://script.google.com/macros/s/AKfycbxvJs4QgvlSBAbcg5zuRyS8TeAzAt-en0h5Kb0V_FUtR6r3HVk-XOxchf0EnKiqEhbr6w/exec';
+  const byId = id => document.getElementById(id);
+  function safeText(value){ return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+  window.ikonOpenStudentProjects = async function(){
+    const panel=byId('ikonStudentProjectsPanel'), status=byId('ikonStudentProjectsStatus');
+    const regInput=byId('regNo');
+    const reg=(window.regNo || (regInput && regInput.value) || '').trim();
+    if(!reg){ alert('Pehle apna Registration Number enter karein.'); if(regInput) regInput.focus(); return; }
+    panel.classList.remove('hidden');
+    status.textContent='Projects loading...';
+    byId('ikonStudentProjectsIdentity').textContent='';
+    byId('ikonStudentProjectsList').innerHTML='';
+    try{
+      const url=new URL(IKON_PROJECT_API);
+      url.searchParams.set('action','projectStudentList');
+      url.searchParams.set('regNo',reg);
+      url.searchParams.set('_',String(Date.now()));
+      const response=await fetch(url.toString(),{method:'GET',cache:'no-store'});
+      const data=await response.json();
+      if(!data.success) throw new Error(data.message || 'Student record not found.');
+      const st=data.student || {};
+      byId('ikonStudentProjectsIdentity').innerHTML='<b>'+safeText(st.name)+'</b> · '+safeText(st.regNo)+'<br>Course: '+safeText(st.course || '—')+' · Batch: '+safeText(st.batch || '—')+' · Section: '+safeText(st.section || '—');
+      const list=byId('ikonStudentProjectsList');
+      if(!Array.isArray(data.projects) || !data.projects.length){
+        list.innerHTML='<div style="padding:22px;text-align:center;background:#fff;border:1px dashed #cbd5e1;border-radius:12px;color:#64748b">Abhi aapke liye koi published project available nahi hai.</div>';
+      } else {
+        data.projects.forEach(project=>{
+          const card=document.createElement('article');
+          card.style.cssText='background:#fff;border:1px solid #dce5f1;border-radius:13px;padding:15px;margin:12px 0;box-shadow:0 5px 16px rgba(20,50,90,.05)';
+          card.innerHTML='<h4 style="margin:0 0 8px;color:#17345f;font-size:16px">'+safeText(project.title)+'</h4><div style="white-space:pre-wrap;line-height:1.6;font-size:14px;color:#475569">'+safeText(project.description || '')+'</div><div style="font-size:12px;color:#64748b;margin:9px 0">File: '+safeText(project.fileName || 'Project attachment')+'</div><a href="'+safeText(project.fileUrl)+'" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#0f766e;color:white;text-decoration:none;padding:10px 14px;border-radius:9px;font-weight:700;font-size:13px">Open / View Project</a>';
+          list.appendChild(card);
+        });
+      }
+      status.textContent=data.projects.length+' published project(s) found.';
+    }catch(error){ status.textContent=error && error.message ? error.message : 'Projects load nahi ho paye. Internet connection check karein.'; }
+  };
+  window.ikonCloseStudentProjects = function(){ byId('ikonStudentProjectsPanel').classList.add('hidden'); };
+})();
+</script>
 </body>
 </html>
