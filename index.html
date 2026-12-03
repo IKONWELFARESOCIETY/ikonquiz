@@ -6385,7 +6385,8 @@ After successfully submitting one paper, please refresh the website (F5) before 
   window.ikonOpenStudentProjects = async function(){
     const panel=byId('ikonStudentProjectsPanel'), status=byId('ikonStudentProjectsStatus');
     const regInput=byId('regNo');
-    const reg=(window.regNo || (regInput && regInput.value) || '').trim();
+    const regValue = regInput ? regInput.value : (typeof window.regNo === 'string' ? window.regNo : '');
+    const reg = String(regValue == null ? '' : regValue).trim();
     if(!reg){ alert('Pehle apna Registration Number enter karein.'); if(regInput) regInput.focus(); return; }
     panel.classList.remove('hidden');
     status.textContent='Projects loading...';
