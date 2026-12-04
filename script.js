@@ -29619,7 +29619,41 @@ function startIkonAssignmentAccessPolling() {
 //====================================================
 // IKON ASSIGNMENT PORTAL - FIXED GLOBAL FUNCTIONS
 //====================================================
-window.openAssignmentPortal = function(){
+window.openAssignmentPortal = async function(){
+    // Ask for the password before opening the existing Assignment Portal.
+    const enteredPassword = window.prompt('Enter Assignment Password:');
+    if (enteredPassword === null) return;
+
+    const assignmentButton = document.getElementById('assignmentHomeBtn');
+    if (assignmentButton) assignmentButton.disabled = true;
+
+    try {
+        const passwordResponse = await fetch(SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+                action: 'verifyAssignmentPassword',
+                password: enteredPassword
+            })
+        });
+
+        if (!passwordResponse.ok) {
+            throw new Error('Server error: ' + passwordResponse.status);
+        }
+
+        const passwordResult = await passwordResponse.json();
+        if (!passwordResult || passwordResult.success !== true) {
+            alert((passwordResult && passwordResult.message) || 'Incorrect password.');
+            return;
+        }
+    } catch (error) {
+        console.error('Assignment Password Verification Error:', error);
+        alert('Password verify nahi ho paya. Internet connection check karke dobara try karein.');
+        return;
+    } finally {
+        if (assignmentButton) assignmentButton.disabled = false;
+    }
+
     const portal = document.getElementById('assignmentPortal');
     if(!portal){
         alert('Assignment Portal HTML not found.');
