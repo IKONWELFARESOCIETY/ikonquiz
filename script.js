@@ -30142,58 +30142,88 @@ function loadIkonGameLevel(ch,reg,level,box){
 function renderIkonLevel4Paheli(ch,reg,items,box){
   const root=document.createElement('section');
   root.className='ikon-level4-bomb';
-  root.style.cssText='margin:12px 0;padding:18px;border:1px solid #334155;border-radius:18px;background:radial-gradient(circle at 50% 0%,#334155,#0f172a 70%);color:#f8fafc;overflow:hidden';
+  root.style.cssText='margin:14px 0;padding:clamp(14px,2.4vw,24px);border:1px solid #334155;border-radius:24px;background:radial-gradient(ellipse at 50% -20%,#334e75 0%,#17243c 48%,#080f1f 100%);color:#f8fafc;overflow:hidden;box-shadow:0 22px 55px rgba(2,8,23,.38),inset 0 1px 0 rgba(255,255,255,.12);position:relative';
   const style=document.createElement('style');
   style.textContent=`
-    .ikon-bomb-wire{display:block;width:100%;min-height:58px;padding:12px 16px;border:2px solid #64748b;border-radius:12px;color:#fff;font-weight:900;text-align:left;cursor:pointer;transition:transform .18s,filter .18s;box-shadow:0 5px 15px #0004}
-    .ikon-bomb-wire:disabled{cursor:default;opacity:.75}
-    .ikon-bomb-wire.wire-red{background:linear-gradient(100deg,#991b1b,#ef4444)}
-    .ikon-bomb-wire.wire-blue{background:linear-gradient(100deg,#1e40af,#3b82f6)}
-    .ikon-bomb-wire.wire-yellow{background:linear-gradient(100deg,#a16207,#eab308);color:#171717}
-    .ikon-bomb-wire.wire-green{background:linear-gradient(100deg,#166534,#22c55e)}
-    .ikon-bomb-wire.wire-cut{animation:ikonWireCut .65s ease-in-out forwards;filter:brightness(1.5)}
-    @keyframes ikonWireCut{0%{transform:translateX(0) rotate(0)}20%{transform:translateX(-7px) rotate(-2deg)}40%{transform:translateX(7px) rotate(2deg)}60%{transform:translateX(-5px)}100%{transform:translateX(110%) rotate(8deg);opacity:0}}
-    .ikon-bomb-timer{font:900 30px/1 monospace;color:#fca5a5;letter-spacing:2px}
-    .ikon-bomb-progress{height:8px;background:#334155;border-radius:20px;overflow:hidden}.ikon-bomb-progress span{display:block;height:100%;width:0;background:linear-gradient(90deg,#22c55e,#a3e635);transition:width .25s}
-    @media(max-width:560px){.ikon-bomb-wire{min-height:52px;font-size:14px}}
+    .ikbomb-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .ikbomb-kicker{font-size:10px;letter-spacing:2.4px;font-weight:1000;color:#fbbf24}
+    .ikbomb-title{font-size:clamp(22px,3vw,30px);font-weight:1000;margin:5px 0;color:#fff;text-shadow:0 2px 15px #60a5fa55}
+    .ikbomb-timer{font:1000 27px/1 monospace;color:#fecaca;letter-spacing:2px;padding:11px 15px;border-radius:13px;background:#450a0a66;border:1px solid #f8717166;box-shadow:0 0 22px #ef444422}
+    .ikbomb-timer.urgent{animation:ikbombPulse .75s infinite alternate;color:#fff;background:#991b1b}
+    @keyframes ikbombPulse{to{box-shadow:0 0 25px #ef4444;transform:scale(1.04)}}
+    .ikbomb-stage{display:grid;grid-template-columns:minmax(150px, .78fr) minmax(0,2fr);gap:16px;margin:18px 0}
+    .ikbomb-device{position:relative;min-height:178px;border:1px solid #64748b88;border-radius:18px;background:linear-gradient(145deg,#26364f,#0b1425);display:flex;align-items:center;justify-content:center;overflow:hidden}
+    .ikbomb-device:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,transparent 0 12px,#ffffff06 12px 13px)}
+    .ikbomb-core{width:112px;height:112px;border-radius:28px;background:linear-gradient(145deg,#475569,#111827);border:4px solid #94a3b8;box-shadow:inset 0 0 0 5px #0f172a,0 12px 30px #0009;display:flex;align-items:center;justify-content:center;position:relative;z-index:1}
+    .ikbomb-core:before{content:"";position:absolute;inset:12px;border:2px dashed #f87171;border-radius:20px;animation:ikbombSpin 12s linear infinite}
+    @keyframes ikbombSpin{to{transform:rotate(360deg)}}
+    .ikbomb-core span{font-size:48px;filter:drop-shadow(0 4px 8px #0009)}
+    .ikbomb-led{position:absolute;top:12px;left:14px;width:9px;height:9px;border-radius:50%;background:#ef4444;box-shadow:0 0 12px #ef4444;animation:ikbombPulse .7s infinite alternate}
+    .ikbomb-console{border:1px solid #64748b88;border-radius:18px;background:linear-gradient(145deg,#1e2d43,#111c30);padding:14px}
+    .ikbomb-console-head{display:flex;justify-content:space-between;gap:8px;align-items:center;color:#cbd5e1;font-size:11px;font-weight:900;letter-spacing:1px}
+    .ikbomb-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:12px 0}
+    .ikbomb-step{height:8px;border-radius:20px;background:#475569;box-shadow:inset 0 1px 2px #0008}
+    .ikbomb-step.done{background:linear-gradient(90deg,#16a34a,#86efac);box-shadow:0 0 12px #22c55e88}
+    .ikbomb-step.current{background:linear-gradient(90deg,#f59e0b,#fde68a);box-shadow:0 0 12px #f59e0b88}
+    .ikbomb-statrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .ikbomb-stat{font-size:11px;font-weight:900;color:#cbd5e1;padding:7px 10px;border:1px solid #64748b66;border-radius:99px;background:#0f172a88}
+    .ikbomb-question{padding:clamp(14px,2vw,20px);border:1px solid #64748b99;border-radius:18px;background:linear-gradient(145deg,#25364d,#172337);box-shadow:inset 0 1px 0 #ffffff12}
+    .ikbomb-qmeta{font-size:10px;letter-spacing:1.7px;color:#fbbf24;font-weight:1000;margin-bottom:9px}
+    .ikbomb-qtext{font-size:clamp(16px,2vw,20px);line-height:1.45;font-weight:900;color:#fff;margin-bottom:16px;white-space:pre-wrap}
+    .ikbomb-wires{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+    .ikbomb-wire{position:relative;display:flex;align-items:center;gap:11px;width:100%;min-height:58px;padding:11px 14px;border:1px solid #ffffff38;border-radius:13px;color:#fff!important;font-size:13px;font-weight:900;text-align:left;cursor:pointer;overflow:hidden;transition:transform .16s,filter .16s,box-shadow .16s;box-shadow:0 7px 15px #0004}
+    .ikbomb-wire:before{content:"";width:13px;height:13px;flex:0 0 13px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px #ffffff24,0 0 12px currentColor}
+    .ikbomb-wire:after{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:#ffffff66}
+    .ikbomb-wire:hover{transform:translateY(-2px);filter:brightness(1.14);box-shadow:0 10px 22px #0006}
+    .ikbomb-wire:disabled{cursor:default;opacity:.72}
+    .ikbomb-wire.wire-red{background:linear-gradient(110deg,#7f1d1d,#dc2626)!important}
+    .ikbomb-wire.wire-blue{background:linear-gradient(110deg,#1e40af,#2563eb)!important}
+    .ikbomb-wire.wire-yellow{background:linear-gradient(110deg,#854d0e,#eab308)!important;color:#fff!important}
+    .ikbomb-wire.wire-green{background:linear-gradient(110deg,#166534,#16a34a)!important}
+    .ikbomb-wire.wire-cut{animation:ikbombCut .72s cubic-bezier(.2,.8,.2,1) forwards;filter:brightness(1.55)}
+    @keyframes ikbombCut{0%{transform:translateX(0) rotate(0);clip-path:inset(0)}18%{transform:translateX(-6px) rotate(-2deg)}36%{transform:translateX(7px) rotate(2deg)}55%{transform:translateX(-4px)}100%{transform:translateX(120%) rotate(8deg);opacity:0;clip-path:inset(0 0 0 100%)}}
+    .ikbomb-feedback{min-height:30px;margin-top:14px;text-align:center;font-size:15px;font-weight:1000;color:#fbbf24;text-shadow:0 2px 12px #0008}
+    .ikbomb-timerbar{height:7px;background:#475569;border-radius:20px;overflow:hidden;margin-top:12px}
+    .ikbomb-timerbar span{display:block;height:100%;width:100%;background:linear-gradient(90deg,#22c55e,#a3e635);transition:width .8s linear}
+    @media(max-width:650px){.ikbomb-stage{grid-template-columns:1fr}.ikbomb-device{min-height:115px}.ikbomb-core{width:82px;height:82px;border-radius:22px}.ikbomb-core span{font-size:36px}.ikbomb-wires{grid-template-columns:1fr}.ikbomb-wire{min-height:52px}}
   `;
   root.appendChild(style);
-  const top=document.createElement('div');
-  top.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap';
-  const title=document.createElement('div');
-  title.innerHTML='<div style="font-size:11px;letter-spacing:2px;font-weight:900;color:#fbbf24">LEVEL 04 · BOMB DEFUSE</div><h3 style="margin:5px 0;color:#fff;font-size:25px">💣 Defuse the Bomb</h3>';
-  const timer=document.createElement('div');timer.className='ikon-bomb-timer';timer.textContent='03:00';
-  top.append(title,timer);root.appendChild(top);
-  const progress=document.createElement('div');progress.className='ikon-bomb-progress';progress.style.margin='12px 0 16px';
-  const fill=document.createElement('span');progress.appendChild(fill);root.appendChild(progress);
-  const status=document.createElement('p');status.style.cssText='font-weight:800;color:#cbd5e1;margin:8px 0 14px';status.textContent='5 wires baaki · Correct wire select karein';root.appendChild(status);
-  const qbox=document.createElement('div');qbox.style.cssText='padding:16px;border:1px solid #475569;border-radius:14px;background:#1e293b';
-  const qcount=document.createElement('div');qcount.style.cssText='font-size:11px;font-weight:900;color:#fbbf24;letter-spacing:1px;margin-bottom:8px';
-  const question=document.createElement('div');question.style.cssText='font-size:18px;line-height:1.5;font-weight:850;color:#fff;margin-bottom:16px;white-space:pre-wrap';
-  const wires=document.createElement('div');wires.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px';
+  const head=document.createElement('div');head.className='ikbomb-head';
+  const heading=document.createElement('div');heading.innerHTML='<div class="ikbomb-kicker">IKON SECURITY SYSTEM · LEVEL 04</div><div class="ikbomb-title">💣 BOMB DEFUSE PROTOCOL</div><div style="font-size:12px;color:#a9bad1;font-weight:700">Choose the correct wire. Save the system before countdown ends.</div>';
+  const timer=document.createElement('div');timer.className='ikbomb-timer';timer.textContent='03:00';head.append(heading,timer);root.appendChild(head);
+  const stage=document.createElement('div');stage.className='ikbomb-stage';
+  const device=document.createElement('div');device.className='ikbomb-device';device.innerHTML='<span class="ikbomb-led"></span><div class="ikbomb-core"><span>💣</span></div>';
+  const consoleBox=document.createElement('div');consoleBox.className='ikbomb-console';
+  consoleBox.innerHTML='<div class="ikbomb-console-head"><span>DEFUSAL SEQUENCE</span><span class="ikbomb-counter">00 / 05 WIRES CUT</span></div><div class="ikbomb-steps"><i class="ikbomb-step current"></i><i class="ikbomb-step"></i><i class="ikbomb-step"></i><i class="ikbomb-step"></i><i class="ikbomb-step"></i></div><div style="font-size:12px;color:#cbd5e1;line-height:1.6">Five correct connections are required to disarm the device.</div><div class="ikbomb-statrow"><span class="ikbomb-stat">⚡ 5 TARGET WIRES</span><span class="ikbomb-stat">↻ WRONG = RETRY</span><span class="ikbomb-stat">⏱ 180 SECONDS</span></div>';
+  stage.append(device,consoleBox);root.appendChild(stage);
+  const timerbar=document.createElement('div');timerbar.className='ikbomb-timerbar';const timerfill=document.createElement('span');timerbar.appendChild(timerfill);root.appendChild(timerbar);
+  const qbox=document.createElement('div');qbox.className='ikbomb-question';
+  const qcount=document.createElement('div');qcount.className='ikbomb-qmeta';
+  const question=document.createElement('div');question.className='ikbomb-qtext';
+  const wires=document.createElement('div');wires.className='ikbomb-wires';
   qbox.append(qcount,question,wires);root.appendChild(qbox);
-  const result=document.createElement('div');result.style.cssText='margin-top:14px;font-weight:900;font-size:17px;text-align:center;min-height:28px';root.appendChild(result);
+  const result=document.createElement('div');result.className='ikbomb-feedback';root.appendChild(result);
   box.appendChild(root);
 
   const palette=['wire-red','wire-blue','wire-yellow','wire-green'];
-  const labels=['🔴 RED WIRE','🔵 BLUE WIRE','🟡 YELLOW WIRE','🟢 GREEN WIRE'];
+  const labels=['RED WIRE','BLUE WIRE','YELLOW WIRE','GREEN WIRE'];
   let index=0,seconds=180,finished=false,tick=null,submitting=false;
   const answers={};
+  const steps=Array.from(consoleBox.querySelectorAll('.ikbomb-step'));
+  const counter=consoleBox.querySelector('.ikbomb-counter');
   function stopTimer(){if(tick){clearInterval(tick);tick=null;}}
   function finish(passed,timeExpired){
     if(finished||submitting)return;
     finished=true;stopTimer();submitting=true;
     Array.from(wires.querySelectorAll('button')).forEach(b=>b.disabled=true);
     result.style.color=passed?'#86efac':'#fca5a5';
-    result.textContent=passed?'💥 BOMB DEFUSED!':'💥 TIME UP! BOMB BLAST';
-    status.textContent=passed?'All 5 wires safely cut.':'Level 4 failed · 0 marks';
+    result.textContent=passed?'🎉 SYSTEM SECURED · BOMB DEFUSED!':'💥 CRITICAL FAILURE · BOMB BLAST';
     ikonAssignmentPost({action:'submitLevel4Riddles',regNo:reg,paper:ch.paper,challengeId:ch.challengeId,
       bombToken:items.bombToken,answers:answers,timeExpired:!!timeExpired})
       .then(d=>{
         result.textContent=d.message||result.textContent;
         result.style.color=d.completed?'#86efac':'#fca5a5';
         if(d.completed && typeof window.loadAssignmentsForStudent==='function') window.loadAssignmentsForStudent();
-        else if(!d.completed) status.textContent='0 marks · Level 5 locked';
       }).catch(err=>{
         result.textContent='Save error: '+(err.message||'Please contact IKON Admin.');
         result.style.color='#fca5a5';
@@ -30202,20 +30232,19 @@ function renderIkonLevel4Paheli(ch,reg,items,box){
   function renderQuestion(){
     if(finished)return;
     const it=items[index];
-    qcount.textContent='WIRE '+(index+1)+' / 5';
+    qcount.textContent='TARGET WIRE '+(index+1)+' / 5';
     question.textContent=it.question;
-    status.textContent=(5-index)+' wires baaki · Wrong wire par retry milega';
-    fill.style.width=(index/5*100)+'%';
+    counter.textContent=String(index).padStart(2,'0')+' / 05 WIRES CUT';
+    steps.forEach((el,i)=>{el.classList.toggle('done',i<index);el.classList.toggle('current',i===index);});
     wires.innerHTML='';
     const colors=palette.slice();
     for(let i=colors.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[colors[i],colors[j]]=[colors[j],colors[i]];}
     it.options.forEach((value,optIndex)=>{
       const btn=document.createElement('button');btn.type='button';
-      btn.className='ikon-bomb-wire '+colors[optIndex];
-      btn.textContent=labels[optIndex]+'  ·  '+value;
+      btn.className='ikbomb-wire '+colors[optIndex];
+      btn.innerHTML='<span style="font-size:10px;letter-spacing:1px;opacity:.8">'+labels[optIndex]+'</span><span style="font-size:13px;line-height:1.35">'+String(value).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</span>';
       btn.addEventListener('click',()=>{
         if(finished||submitting)return;
-        // Correct letter is intentionally not sent to the browser; the server checks the answer.
         const choice=['A','B','C','D'][optIndex];
         btn.disabled=true;
         ikonAssignmentPost({action:'checkBombWire',regNo:reg,paper:ch.paper,challengeId:ch.challengeId,
@@ -30224,17 +30253,15 @@ function renderIkonLevel4Paheli(ch,reg,items,box){
             if(d.correct){
               answers[it.itemId]=choice;
               btn.classList.add('wire-cut');
-              status.textContent='✓ Correct wire! Defusing...';
+              result.style.color='#86efac';result.textContent='⚡ CORRECT CONNECTION · WIRE CUT!';
               setTimeout(()=>{
                 index++;
-                if(index>=5){fill.style.width='100%';finish(true,false);}
+                if(index>=5){steps.forEach(el=>el.classList.add('done'));counter.textContent='05 / 05 WIRES CUT';timerfill.style.width='100%';finish(true,false);}
                 else renderQuestion();
-              },650);
+              },720);
             }else{
               btn.disabled=false;
-              result.textContent='Wrong wire! Try again.';
-              result.style.color='#fbbf24';
-              status.textContent='Wrong wire · Retry karein, timer chalta rahega';
+              result.style.color='#fbbf24';result.textContent='✖ WRONG WIRE · SYSTEM LOCKED? NO! RETRY!';
             }
           }).catch(err=>{
             btn.disabled=false;result.textContent=err.message||'Connection error';result.style.color='#fca5a5';
@@ -30246,13 +30273,12 @@ function renderIkonLevel4Paheli(ch,reg,items,box){
   function updateTimer(){
     const m=Math.floor(seconds/60),s=seconds%60;
     timer.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
-    if(seconds<=30)timer.style.color='#f87171';
+    timer.classList.toggle('urgent',seconds<=30);
+    timerfill.style.width=(seconds/180*100)+'%';
     if(seconds<=0){finish(false,true);return;}
     seconds--;
   }
-  renderQuestion();
-  updateTimer();
-  tick=setInterval(updateTimer,1000);
+  renderQuestion();updateTimer();tick=setInterval(updateTimer,1000);
 }
 
 function renderIkonGameForm(ch,reg,level,items,box){
