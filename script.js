@@ -30129,9 +30129,9 @@ function loadIkonGameLevel(ch,reg,level,box){
     return d;
   }).then(d=>{
     loading.remove();
-    if(d.completed){const done=document.createElement('p');done.textContent=level===3?'✓ Shuffle completed · '+d.score+'/'+d.total+' marks. Practical uploads ke baad Paheli unlock hogi.':'✓ Bomb Defused · '+d.score+'/'+d.total+' marks. Level 5 unlocked.';done.style.cssText='padding:12px;color:#047857;font-weight:800';box.appendChild(done);return;}
+    if(d.completed){const done=document.createElement('p');done.textContent=level===3?'✓ Shuffle completed · '+d.score+'/'+d.total+' marks. Practical uploads ke baad Bomb Defuse unlock hoga.':'✓ Bomb Defused · '+d.score+'/'+d.total+' marks. Level 5 unlocked.';done.style.cssText='padding:12px;color:#047857;font-weight:800';box.appendChild(done);return;}
     if(!Array.isArray(d.items)||!d.items.length)throw new Error('Is challenge ke questions nahi mile.');
-    if(level===4){d.items.bombToken=d.bombToken||'';renderIkonLevel4Paheli(ch,reg,d.items,box);}
+    if(level===4){if(d.items.length!==5)throw new Error('Bomb Defuse ke liye server se exactly 5 questions milne chahiye. Sheet mein 5 valid questions check karein.');d.items.bombToken=d.bombToken||'';renderIkonBombDefuse(ch,reg,d.items,box);}
     else renderIkonGameForm(ch,reg,level,d.items,box);
   }).catch(e=>{
     loading.textContent='Level '+level+' load error: '+(e&&e.message?e.message:String(e));
@@ -30139,7 +30139,7 @@ function loadIkonGameLevel(ch,reg,level,box){
   });
 }
 
-function renderIkonLevel4Paheli(ch,reg,items,box){
+function renderIkonBombDefuse(ch,reg,items,box){
   const root=document.createElement('section');
   root.className='ikon-level4-bomb';
   root.style.cssText='margin:14px 0;padding:clamp(14px,2.4vw,24px);border:1px solid #334155;border-radius:24px;background:radial-gradient(ellipse at 50% -20%,#334e75 0%,#17243c 48%,#080f1f 100%);color:#f8fafc;overflow:hidden;box-shadow:0 22px 55px rgba(2,8,23,.38),inset 0 1px 0 rgba(255,255,255,.12);position:relative';
