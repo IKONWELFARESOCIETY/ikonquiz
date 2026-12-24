@@ -30965,7 +30965,8 @@ function renderIkonMcqForm(ch,reg,box){
 }
 function renderIkonPuzzle(ch,reg,box,allPractical,challengeContainer){
   const found=(ch.progress&&ch.progress.level2Words)||[];
-  const next=(ch.puzzle||[]).find(q=>found.indexOf(String(q.questionNo))<0);
+  const attempted=(ch.progress&&ch.progress.level2Attempted)||found;
+  const next=(ch.puzzle||[]).find(q=>attempted.indexOf(String(q.questionNo))<0);
   if(!next)return;
   const prompt=document.createElement('p');prompt.className='ikon-puzzle-question';prompt.innerHTML='<b>Question '+next.questionNo+':</b> '+String(next.question||'');prompt.style.cssText='font-size:15px;font-weight:650;line-height:1.5;margin:10px 0 12px;color:#17365f';box.appendChild(prompt);
   const feedback=document.createElement('p');feedback.style.minHeight='24px';box.appendChild(feedback);
@@ -30995,12 +30996,19 @@ function renderIkonPuzzle(ch,reg,box,allPractical,challengeContainer){
   function onUp(){if(!dragging||checking)return;dragging=false;if(!selected.length)return;const word=selected.map(p=>String((next.grid[p.r]||'')[p.c]||'')).join('');
     checking=true;grid.style.pointerEvents='none';feedback.textContent='Checking...';
     const url=SCRIPT_URL+'?action=checkAssignmentPuzzle&regNo='+encodeURIComponent(reg)+'&paper='+encodeURIComponent(ch.paper)+'&challengeId='+encodeURIComponent(ch.challengeId)+'&questionNo='+encodeURIComponent(next.questionNo)+'&selectedWord='+encodeURIComponent(word)+'&_='+Date.now();
-    fetch(url,{cache:'no-store'}).then(r=>r.json()).then(d=>{if(!d.success)throw new Error(d.message||'Check failed');if(d.correct){
-      feedback.textContent='✓ Correct! '+d.foundCount+'/'+d.total+' words found.';
+    fetch(url,{cache:'no-store'}).then(r=>r.json()).then(d=>{if(!d.success)throw new Error(d.message||'Check failed');
+      // Every submitted word consumes the sole attempt, correct or incorrect.
+      if(!Array.isArray(ch.progress.level2Attempted))ch.progress.level2Attempted=(ch.progress.level2Words||[]).slice();
+      if(ch.progress.level2Attempted.indexOf(String(next.questionNo))<0)ch.progress.level2Attempted.push(String(next.questionNo));
+      if(d.correct){
+      feedback.textContent='✓ Correct! '+d.foundCount+'/'+d.total+' correct. Attempts: '+(d.attemptedCount||ch.progress.level2Attempted.length)+'/'+d.total+'.';
       selected.forEach(p=>{const c=cells.find(x=>Number(x.dataset.r)===p.r&&Number(x.dataset.c)===p.c);if(c)c.style.background='#bbf7d0';});
-      // Update local progress immediately; do not refetch the whole portal after every word.
+      // Correct answers alone count toward marks.
       if(!Array.isArray(ch.progress.level2Words))ch.progress.level2Words=[];
       if(ch.progress.level2Words.indexOf(String(next.questionNo))<0)ch.progress.level2Words.push(String(next.questionNo));
+      } else {
+        feedback.textContent='✗ Wrong answer. Is question ka attempt use ho gaya; ab next question khulega.';
+      }
      if(d.completed||d.level3Unlocked){
   ch.level3Unlocked=true;
   feedback.textContent='✓ Level 2 complete! Level 3 unlocked. Loading Level 3...';
@@ -31021,7 +31029,7 @@ function renderIkonPuzzle(ch,reg,box,allPractical,challengeContainer){
       if(card){const fresh=document.createElement('div');fresh.style.cssText='padding:14px;margin:10px 0;border-radius:12px;background:#f7fbf8';fresh.innerHTML='<h4>LEVEL 2 – Question-Based Word Detective</h4><p>Question padhein aur grid mein answer ko mouse/touch se select karein.</p>';
         renderIkonPuzzle(ch,reg,fresh,allPractical,challengeContainer);const old=Array.from(card.children).find(el=>el.querySelector&&el.querySelector('h4')&&el.querySelector('h4').textContent.indexOf('LEVEL 2')===0);if(old)old.replaceWith(fresh);
       }
-    }else{feedback.textContent='✗ Try Again';selected=[];paint();}}
+    }
     ).catch(e=>{feedback.textContent=e.message;}).finally(()=>{checking=false;grid.style.pointerEvents='';});
   }
   grid.addEventListener('pointerdown',onDown);grid.addEventListener('pointermove',onMove);grid.addEventListener('pointerup',onUp);grid.addEventListener('pointercancel',onUp);
