@@ -97,6 +97,45 @@ function getResumeKey() {
         String(paperName).trim()
     );
 }
+
+//====================================================
+// PERSIST SECURITY WARNINGS FOR THIS STUDENT/PAPER
+// Refresh/network recovery must NOT reset cheating count.
+//====================================================
+function getFocusWarningKey() {
+    const resumeKey = getResumeKey();
+    return resumeKey ? "IKON_FOCUS_WARNINGS_" + resumeKey : "";
+}
+
+function loadFocusWarnings() {
+    try {
+        const key = getFocusWarningKey();
+        if (!key) return 0;
+        const value = Number(localStorage.getItem(key) || 0);
+        return Number.isFinite(value) ? Math.max(0, Math.min(MAX_FOCUS_WARNING, value)) : 0;
+    } catch (err) {
+        console.log("Focus warning restore error:", err);
+        return 0;
+    }
+}
+
+function saveFocusWarnings() {
+    try {
+        const key = getFocusWarningKey();
+        if (key) localStorage.setItem(key, String(focusWarnings));
+    } catch (err) {
+        console.log("Focus warning save error:", err);
+    }
+}
+
+function clearFocusWarnings() {
+    try {
+        const key = getFocusWarningKey();
+        if (key) localStorage.removeItem(key);
+    } catch (err) {
+        console.log("Focus warning clear error:", err);
+    }
+}
 //====================================================
 // SAVE RESUME DATA
 //====================================================
@@ -225,6 +264,8 @@ function clearResumeState() {
                 key
             );
         }
+
+        clearFocusWarnings();
     }
     catch(error) {
 
@@ -2768,7 +2809,10 @@ function startExam() {
 
     examSubmitted = false;
 
-    focusWarnings = 0;
+    // Keep the warning count when recovering an in-progress exam
+    // after a browser refresh or temporary server/network failure.
+    focusWarnings = savedResume ? loadFocusWarnings() : 0;
+    if (!savedResume) clearFocusWarnings();
 
     focusLock = false;
 
@@ -3669,6 +3713,10 @@ let submitInProgress = false;
 
 async function submitTest(autoSubmit = false) {
 
+    if (typeof clearFocusAwayCheck === "function") {
+        clearFocusAwayCheck();
+    }
+
     //================================================
     // HARD DUPLICATE PROTECTION
     //================================================
@@ -4443,6 +4491,8 @@ function securitySubmit(reason) {
 // GIVE WARNING
 //====================================================
 
+let lastFocusViolationAt = 0;
+
 function giveFocusWarning(reason) {
 
     //----------------------------------
@@ -4458,14 +4508,18 @@ function giveFocusWarning(reason) {
     if (examSubmitted) return;
 
     //----------------------------------
-    // Prevent duplicate alerts
+    // Prevent duplicate events caused by one action. For example,
+    // tab switch can fire visibilitychange + blur almost together.
     //----------------------------------
 
-    if (focusLock) return;
+    const now = Date.now();
+    if (focusLock || (now - lastFocusViolationAt) < 1800) return;
 
+    lastFocusViolationAt = now;
     focusLock = true;
 
     focusWarnings++;
+    saveFocusWarnings();
 
     //----------------------------------
     // Auto Submit
@@ -4766,29 +4820,106 @@ document.addEventListener(
 
 
 //====================================================
-// TAB CHANGE / MINIMIZE
+// TAB / WINDOW SWITCH - 5 SECOND GRACE PERIOD
+// Return within 5 seconds: continue without warning.
+// Away for more than 5 seconds: cancel by auto-submitting.
 //====================================================
 
-document.addEventListener(
-    "visibilitychange",
-    function () {
+const FOCUS_RETURN_GRACE_MS = 5000;
+let focusAwayTimer = null;
+let focusAwayReason = "Tab or window switch detected.";
+let focusAwayStartedAt = 0;
 
-        if (!isExamRunning()) {
+function startFocusAwayCheck(reason) {
+
+    if (!isExamRunning() || examSubmitted) return;
+
+    // visibilitychange + blur may fire for the same switch.
+    // Keep the first timer; do not restart the 5-second period.
+    if (focusAwayTimer !== null) return;
+
+    focusAwayReason = reason || "Tab or window switch detected.";
+    focusAwayStartedAt = Date.now();
+
+    focusAwayTimer = setTimeout(function () {
+
+        focusAwayTimer = null;
+
+        if (!isExamRunning() || examSubmitted) return;
+
+        // If the student has returned, the event handler clears this timer.
+        // Recheck browser state as a final safeguard.
+        if (!document.hidden && document.hasFocus()) return;
+
+        focusWarnings = Math.min(MAX_FOCUS_WARNING, focusWarnings + 1);
+        saveFocusWarnings();
+
+        // Allow two 5-second violations. Cancel on the third warning.
+        if (focusWarnings >= MAX_FOCUS_WARNING) {
+            submitReason = "Exam cancelled: " + focusAwayReason + " Student did not return within 5 seconds.";
+
+            alert(
+                "❌ EXAM CANCELLED\n\n" +
+                "You have used both chances. You again left the exam window for more than 5 seconds.\n" +
+                "Your exam will now be submitted automatically."
+            );
+
+            securitySubmit(submitReason);
             return;
         }
 
-        if (document.hidden) {
+        alert(
+            "⚠ WARNING " + focusWarnings + "/2\n\n" +
+            "You did not return to the exam within 5 seconds.\n" +
+            "You have " + (2 - focusWarnings) + " chance(s) remaining.\n\n" +
+            "If you leave the exam window again for more than 5 seconds after using both chances, your exam will be cancelled."
+        );
 
-            giveFocusWarning(
-                "Tab changed or browser minimized."
-            );
+    }, FOCUS_RETURN_GRACE_MS);
+}
 
-        }
+function clearFocusAwayCheck() {
 
+    if (focusAwayTimer !== null) {
+        clearTimeout(focusAwayTimer);
+        focusAwayTimer = null;
     }
-);
 
+    focusAwayStartedAt = 0;
+}
 
+// Tab hidden / browser minimized / switched to another app.
+document.addEventListener("visibilitychange", function () {
+
+    if (!isExamRunning()) return;
+
+    if (document.hidden) {
+        startFocusAwayCheck("Tab changed or browser minimized.");
+    } else {
+        clearFocusAwayCheck();
+    }
+
+});
+
+// Window loses focus (including switching to another application).
+window.addEventListener("blur", function () {
+
+    if (!isExamRunning()) return;
+
+    startFocusAwayCheck("Exam window lost focus.");
+
+});
+
+// Student returned to the exam window within the grace period.
+window.addEventListener("focus", function () {
+
+    if (!isExamRunning()) return;
+
+    if (!document.hidden) {
+        clearFocusAwayCheck();
+    }
+
+});
 
 //====================================================
 // FULLSCREEN EXIT
@@ -4806,32 +4937,6 @@ document.addEventListener(
 
             giveFocusWarning(
                 "Fullscreen mode exited."
-            );
-
-        }
-
-    }
-);
-
-
-
-//====================================================
-// WINDOW LOST FOCUS
-//====================================================
-
-window.addEventListener(
-    "blur",
-    function () {
-
-        if (!isExamRunning()) {
-            return;
-        }
-
-        // Ignore if browser is still visible
-        if (!document.hidden) {
-
-            giveFocusWarning(
-                "Window lost focus."
             );
 
         }
@@ -4895,25 +5000,9 @@ window.addEventListener(
 
 
 
-//====================================================
-// PAGE HIDE (Mobile Support)
-//====================================================
-
-window.addEventListener(
-    "pagehide",
-    function () {
-
-        if (!isExamRunning()) {
-            return;
-        }
-
-        giveFocusWarning(
-            "Page was hidden."
-        );
-
-    }
-);
-
+// NOTE: pagehide is intentionally NOT treated as cheating.
+// It fires during normal browser refresh/reload too. Resume data
+// is saved by the separate beforeunload/pagehide handlers below.
 
 
 //====================================================
@@ -19859,6 +19948,7 @@ window.addEventListener(
             !examSubmitted
         ) {
 
+            // Save current answers/time only. Never auto-submit on refresh.
             saveResumeState();
 
         }
