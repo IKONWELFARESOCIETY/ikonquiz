@@ -29624,73 +29624,65 @@ let ikonAssignmentIsEnabled = false;
 // The 5-second access poll must not reopen the registration/PDF cards mid-session.
 let ikonAssignmentStudentSessionLoaded = false;
 
-// Assignment-only focus security. It is enabled only after challenge questions
-// have successfully loaded and rendered for the verified student.
+// Server-backed Assignment security. Session token is only a browser handle;
+// the authoritative ACTIVE/TERMINATED state and admin retry permission live in Sheets.
 let ikonAssignmentSecurityActive = false;
-let ikonAssignmentFocusWarnings = 0;
 let ikonAssignmentAwayTimer = null;
+let ikonAssignmentSessionToken = '';
+let ikonAssignmentSessionReg = '';
 const IKON_ASSIGNMENT_GRACE_MS = 5000;
-const IKON_ASSIGNMENT_MAX_CHANCES = 2;
-
-function ikonAssignmentFocusKey(){
-  const reg = String((document.getElementById('assignmentRegNo') || {}).value || '').trim().toUpperCase();
-  return reg ? 'IKON_ASSIGNMENT_FOCUS_' + reg : '';
-}
-function loadIkonAssignmentFocusWarnings(){
-  try { const k=ikonAssignmentFocusKey(); return k ? Math.max(0,Math.min(IKON_ASSIGNMENT_MAX_CHANCES,Number(localStorage.getItem(k)||0))) : 0; }
-  catch(_) { return 0; }
-}
-function saveIkonAssignmentFocusWarnings(){
-  try { const k=ikonAssignmentFocusKey(); if(k) localStorage.setItem(k,String(ikonAssignmentFocusWarnings)); } catch(_) {}
-}
-function clearIkonAssignmentAwayTimer(){
-  if(ikonAssignmentAwayTimer){ clearTimeout(ikonAssignmentAwayTimer); ikonAssignmentAwayTimer=null; }
-}
-function isIkonAssignmentSecurityRunning(){
-  const portal=document.getElementById('assignmentPortal');
+function ikonAssignmentTokenKey(reg){ return 'IKON_ASSIGNMENT_SESSION_'+String(reg||'').trim().toUpperCase(); }
+function clearIkonAssignmentAwayTimer(){ if(ikonAssignmentAwayTimer){clearTimeout(ikonAssignmentAwayTimer);ikonAssignmentAwayTimer=null;} }
+function ikonAssignmentShowTerminated(){
+  ikonAssignmentSecurityActive=false; ikonAssignmentStudentSessionLoaded=false; clearIkonAssignmentAwayTimer();
   const list=document.getElementById('assignmentList');
-  return !!(ikonAssignmentSecurityActive && ikonAssignmentStudentSessionLoaded &&
-    portal && portal.style.display!=='none' && list && list.children.length && !document.hidden);
+  if(list) list.innerHTML='<section style="max-width:700px;margin:35px auto;padding:28px;text-align:center;border:2px solid #dc2626;border-radius:16px;background:#fff1f2;color:#991b1b"><h2>ASSIGNMENT TERMINATED</h2><p>5 seconds se zyada assignment window se bahar rehne ke karan session terminate ho gaya.</p><p>Saved progress safe hai. Retry ke liye IKON Admin se permission lein.</p></section>';
 }
-function startIkonAssignmentAwayCheck(reason){
-  if(!ikonAssignmentSecurityActive || !ikonAssignmentStudentSessionLoaded) return;
-  if(ikonAssignmentAwayTimer) return;
-  const awayReason=reason || 'Assignment tab/window se bahar gaye.';
-  ikonAssignmentAwayTimer=setTimeout(function(){
+async function startIkonAssignmentAwayCheck(reason){
+  if(!ikonAssignmentSecurityActive || !ikonAssignmentStudentSessionLoaded || ikonAssignmentAwayTimer) return;
+  ikonAssignmentAwayTimer=setTimeout(async function(){
     ikonAssignmentAwayTimer=null;
-    if(!ikonAssignmentSecurityActive || !ikonAssignmentStudentSessionLoaded) return;
     if(!document.hidden && document.hasFocus()) return;
-    if(ikonAssignmentFocusWarnings < IKON_ASSIGNMENT_MAX_CHANCES){
-      ikonAssignmentFocusWarnings++;
-      saveIkonAssignmentFocusWarnings();
-      alert('⚠ WARNING '+ikonAssignmentFocusWarnings+'/2\\n\\nAap 5 seconds se zyada assignment window se bahar rahe.\\nRemaining chances: '+(IKON_ASSIGNMENT_MAX_CHANCES-ikonAssignmentFocusWarnings)+'.');
-      return;
-    }
-    ikonAssignmentSecurityActive=false;
-    ikonAssignmentStudentSessionLoaded=false;
-    clearIkonAssignmentAwayTimer();
-    const list=document.getElementById('assignmentList');
-    if(list){
-      list.innerHTML='<section style="max-width:700px;margin:35px auto;padding:28px;text-align:center;border:2px solid #dc2626;border-radius:16px;background:#fff1f2;color:#991b1b"><h2>ASSIGNMENT CANCELLED</h2><p>You left the assignment window for more than 5 seconds after using both chances.</p><p>Please contact IKON Admin.</p></section>';
-    }
-    alert('❌ ASSIGNMENT CANCELLED\\n\\nAap dono chances use kar chuke hain. Teesri baar 5 seconds se zyada assignment window se bahar rehne par assignment cancel kar diya gaya.');
-  }, IKON_ASSIGNMENT_GRACE_MS);
+    try{
+      await fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'assignmentTerminateSession',regNo:ikonAssignmentSessionReg,sessionToken:ikonAssignmentSessionToken,reason:reason||'Away more than 5 seconds'})});
+    }catch(e){ console.error('Assignment termination sync failed',e); }
+    ikonAssignmentShowTerminated();
+    alert('ASSIGNMENT TERMINATED. Aapka saved progress safe hai. Retry ke liye Admin se permission lein.');
+  },IKON_ASSIGNMENT_GRACE_MS);
 }
-
 // Browser tab/app/window focus events. Gemini/browser side panels are detected
 // only when the browser emits blur or visibility events; browsers do not expose
 // a reliable API to identify every built-in side panel.
 document.addEventListener('visibilitychange',function(){
   if(!ikonAssignmentSecurityActive || !ikonAssignmentStudentSessionLoaded) return;
-  if(document.hidden) startIkonAssignmentAwayCheck('Tab hidden');
-  else clearIkonAssignmentAwayTimer();
+  if(document.hidden){ try{sessionStorage.setItem('IKON_ASSIGNMENT_AWAY_AT',String(Date.now()));}catch(e){} startIkonAssignmentAwayCheck('Tab hidden'); }
+  else { try{sessionStorage.removeItem('IKON_ASSIGNMENT_AWAY_AT');}catch(e){} clearIkonAssignmentAwayTimer(); }
 });
 window.addEventListener('blur',function(){
   if(ikonAssignmentSecurityActive && ikonAssignmentStudentSessionLoaded) startIkonAssignmentAwayCheck('Window lost focus');
 });
 window.addEventListener('focus',function(){
-  if(ikonAssignmentSecurityActive && ikonAssignmentStudentSessionLoaded && !document.hidden) clearIkonAssignmentAwayTimer();
+  if(ikonAssignmentSecurityActive && ikonAssignmentStudentSessionLoaded && !document.hidden){ try{sessionStorage.removeItem('IKON_ASSIGNMENT_AWAY_AT');}catch(e){} clearIkonAssignmentAwayTimer(); }
 });
+
+// Attach the active server session token to all Assignment API requests.
+(function installIkonAssignmentSessionFetch(){
+  if(window.__ikonAssignmentFetchWrapped) return; window.__ikonAssignmentFetchWrapped=true;
+  const nativeFetch=window.fetch.bind(window);
+  window.fetch=function(resource,options){
+    try{
+      const url=typeof resource==='string'?resource:(resource&&resource.url)||'';
+      if(url.indexOf('action=assignment')>=0 || /action=(checkAssignmentPuzzle)/.test(url)){
+        if(ikonAssignmentSessionToken){ const u=new URL(url,location.href); u.searchParams.set('sessionToken',ikonAssignmentSessionToken); if(typeof resource==='string') resource=u.toString(); else resource=new Request(u.toString(),resource); }
+      }
+      if(options && typeof options.body==='string' && ikonAssignmentSessionToken){
+        const body=JSON.parse(options.body);
+        if(body && (String(body.action||'').match(/^(uploadAssignment|submitAssignmentMCQ|completeAssignmentPuzzle|submitBrainBattle|checkBombWire|submitLevel4Riddles|submitLevel3QuickFix|submitLevel3FindError|submitLevel3Shuffle|submitUltimateChampion)$/))) { body.sessionToken=ikonAssignmentSessionToken; options=Object.assign({},options,{body:JSON.stringify(body)}); }
+      }
+    }catch(e){}
+    return nativeFetch(resource,options);
+  };
+})();
 
 function hideIkonAssignmentStudentEntryCards() {
     const login = document.getElementById('assignmentLoginPanel');
@@ -29895,10 +29887,18 @@ window.loadAssignmentsForStudent = function(){
     if(!reg){if(status)status.textContent='Registration Number enter karein.';return;}
     if(status)status.textContent='Loading weekly challenges...';
     const base=SCRIPT_URL;
-    Promise.all([
-      fetch(base+'?action=assignmentList&regNo='+encodeURIComponent(reg)+'&_='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('Server error '+r.status);return r.json();}),
-      fetch(base+'?action=assignmentChallenge&regNo='+encodeURIComponent(reg)+'&_='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('Server error '+r.status);return r.json();})
-    ]).then(([data,challengeData])=>{
+    const savedToken=(()=>{try{return sessionStorage.getItem(ikonAssignmentTokenKey(reg))||'';}catch(e){return '';}})();
+    const savedAwayAt=(()=>{try{return Number(sessionStorage.getItem('IKON_ASSIGNMENT_AWAY_AT')||0);}catch(e){return 0;}})();
+    fetch(base,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'assignmentStartSession',regNo:reg,sessionToken:savedToken,awayAt:savedAwayAt})})
+    .then(r=>r.json()).then(session=>{
+      if(!session || !session.success) throw new Error((session&&session.message)||'Assignment session locked. Admin se retry permission lein.');
+      ikonAssignmentSessionToken=session.sessionToken; ikonAssignmentSessionReg=reg;
+      try{sessionStorage.setItem(ikonAssignmentTokenKey(reg),session.sessionToken);sessionStorage.removeItem('IKON_ASSIGNMENT_AWAY_AT');}catch(e){}
+      return Promise.all([
+        fetch(base+'?action=assignmentList&regNo='+encodeURIComponent(reg)+'&_='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('Server error '+r.status);return r.json();}),
+        fetch(base+'?action=assignmentChallenge&regNo='+encodeURIComponent(reg)+'&_='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('Server error '+r.status);return r.json();})
+      ]);
+    }).then(([data,challengeData])=>{
       if ((data && data.status === 'ASSIGNMENT_WAITING') || (challengeData && challengeData.status === 'ASSIGNMENT_WAITING')) {
         ikonAssignmentIsEnabled = false;
         renderIkonAssignmentAccessWaiting();
@@ -29963,7 +29963,6 @@ window.loadAssignmentsForStudent = function(){
       }
       // Activate assignment focus security only after successful student/challenge
       // data load and after the question/challenge cards have been rendered.
-      ikonAssignmentFocusWarnings = loadIkonAssignmentFocusWarnings();
       ikonAssignmentSecurityActive = list.children.length > 0 && challenges.length > 0;
       if(status)status.textContent='';
     }).catch(err=>{if(status)status.textContent='Could not load assignments: '+err.message;});
