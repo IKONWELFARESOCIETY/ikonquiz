@@ -29624,45 +29624,109 @@ let ikonAssignmentIsEnabled = false;
 // The 5-second access poll must not reopen the registration/PDF cards mid-session.
 let ikonAssignmentStudentSessionLoaded = false;
 
-// Server-backed Assignment security. Session token is only a browser handle;
-// the authoritative ACTIVE/TERMINATED state and admin retry permission live in Sheets.
+// Server-backed Assignment security.
+// Security is temporarily paused only after the student enters the Practical
+// task card, because the practical file may need to be created in another app.
+// It is automatically restored after every assigned practical file is uploaded.
 let ikonAssignmentSecurityActive = false;
 let ikonAssignmentAwayTimer = null;
 let ikonAssignmentSessionToken = '';
 let ikonAssignmentSessionReg = '';
+let ikonAssignmentAwayAttempts = 0;
+let ikonAssignmentPracticalPhaseActive = false;
 const IKON_ASSIGNMENT_GRACE_MS = 5000;
+const IKON_ASSIGNMENT_MAX_AWAY_ATTEMPTS = 2;
+
 function ikonAssignmentTokenKey(reg){ return 'IKON_ASSIGNMENT_SESSION_'+String(reg||'').trim().toUpperCase(); }
-function clearIkonAssignmentAwayTimer(){ if(ikonAssignmentAwayTimer){clearTimeout(ikonAssignmentAwayTimer);ikonAssignmentAwayTimer=null;} }
+function ikonAssignmentPracticalPhaseKey(reg){ return 'IKON_ASSIGNMENT_PRACTICAL_PHASE_'+String(reg||'').trim().toUpperCase(); }
+function clearIkonAssignmentAwayTimer(){
+  if(ikonAssignmentAwayTimer){clearTimeout(ikonAssignmentAwayTimer);ikonAssignmentAwayTimer=null;}
+}
+function setIkonAssignmentPracticalPhase(active){
+  ikonAssignmentPracticalPhaseActive=!!active;
+  clearIkonAssignmentAwayTimer();
+  try{
+    const key=ikonAssignmentPracticalPhaseKey(ikonAssignmentSessionReg);
+    if(key){
+      if(ikonAssignmentPracticalPhaseActive) sessionStorage.setItem(key,'1');
+      else sessionStorage.removeItem(key);
+    }
+  }catch(e){}
+  // During practical creation/upload the focus rule is paused. Once all
+  // practical files are submitted, the caller switches this back to false.
+}
 function ikonAssignmentShowTerminated(){
-  ikonAssignmentSecurityActive=false; ikonAssignmentStudentSessionLoaded=false; clearIkonAssignmentAwayTimer();
+  ikonAssignmentSecurityActive=false;
+  ikonAssignmentStudentSessionLoaded=false;
+  clearIkonAssignmentAwayTimer();
   const list=document.getElementById('assignmentList');
-  if(list) list.innerHTML='<section style="max-width:700px;margin:35px auto;padding:28px;text-align:center;border:2px solid #dc2626;border-radius:16px;background:#fff1f2;color:#991b1b"><h2>ASSIGNMENT TERMINATED</h2><p>5 seconds se zyada assignment window se bahar rehne ke karan session terminate ho gaya.</p><p>Saved progress safe hai. Retry ke liye IKON Admin se permission lein.</p></section>';
+  if(list) list.innerHTML='<section style="max-width:700px;margin:35px auto;padding:28px;text-align:center;border:2px solid #dc2626;border-radius:16px;background:#fff1f2;color:#991b1b"><h2>ASSIGNMENT CANCELLED</h2><p>Assignment window se 5 seconds se zyada bahar rehne ke karan aapka attempt cancel ho gaya.</p><p>Aapka pehle se saved progress surakshit hai.</p></section>';
 }
 async function startIkonAssignmentAwayCheck(reason){
-  if(!ikonAssignmentSecurityActive || !ikonAssignmentStudentSessionLoaded || ikonAssignmentAwayTimer) return;
+  if(!ikonAssignmentSecurityActive || !ikonAssignmentStudentSessionLoaded ||
+     ikonAssignmentPracticalPhaseActive || ikonAssignmentAwayTimer) return;
+
   ikonAssignmentAwayTimer=setTimeout(async function(){
     ikonAssignmentAwayTimer=null;
-    if(!document.hidden && document.hasFocus()) return;
+    if(ikonAssignmentPracticalPhaseActive || (!document.hidden && document.hasFocus())) return;
+
+    ikonAssignmentAwayAttempts++;
+    if(ikonAssignmentAwayAttempts <= IKON_ASSIGNMENT_MAX_AWAY_ATTEMPTS){
+      alert('Warning '+ikonAssignmentAwayAttempts+'/'+IKON_ASSIGNMENT_MAX_AWAY_ATTEMPTS+
+        ': Assignment window se bahar na jayein. 5 seconds se zyada away rehne par attempt cancel ho jayega.');
+      return;
+    }
+
     try{
-      await fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'assignmentTerminateSession',regNo:ikonAssignmentSessionReg,sessionToken:ikonAssignmentSessionToken,reason:reason||'Away more than 5 seconds'})});
+      await fetch(SCRIPT_URL,{
+        method:'POST',
+        headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({
+          action:'assignmentTerminateSession',
+          regNo:ikonAssignmentSessionReg,
+          sessionToken:ikonAssignmentSessionToken,
+          reason:reason||'Away more than 5 seconds'
+        })
+      });
     }catch(e){ console.error('Assignment termination sync failed',e); }
+
     ikonAssignmentShowTerminated();
-    alert('ASSIGNMENT TERMINATED. Aapka saved progress safe hai. Retry ke liye Admin se permission lein.');
+    alert('ASSIGNMENT CANCELLED. Aapka saved progress surakshit hai.');
   },IKON_ASSIGNMENT_GRACE_MS);
 }
-// Browser tab/app/window focus events. Gemini/browser side panels are detected
-// only when the browser emits blur or visibility events; browsers do not expose
-// a reliable API to identify every built-in side panel.
+
+// Enter practical-work mode as soon as the student interacts with a practical
+// task card. This allows switching to Word/Excel/PowerPoint/other apps to make
+// the required file. The mode remains active across refreshes until uploads
+// are complete and the assignment list is reloaded.
+document.addEventListener('click',function(e){
+  const card=e.target && e.target.closest ? e.target.closest('.ikon-practical-task-card') : null;
+  if(card && ikonAssignmentSecurityActive && ikonAssignmentStudentSessionLoaded){
+    setIkonAssignmentPracticalPhase(true);
+  }
+},true);
+
+// Browser tab/app/window focus events. They are ignored only during practical
+// work mode; all other assignment levels retain the 5-second security rule.
 document.addEventListener('visibilitychange',function(){
-  if(!ikonAssignmentSecurityActive || !ikonAssignmentStudentSessionLoaded) return;
-  if(document.hidden){ try{sessionStorage.setItem('IKON_ASSIGNMENT_AWAY_AT',String(Date.now()));}catch(e){} startIkonAssignmentAwayCheck('Tab hidden'); }
-  else { try{sessionStorage.removeItem('IKON_ASSIGNMENT_AWAY_AT');}catch(e){} clearIkonAssignmentAwayTimer(); }
+  if(!ikonAssignmentSecurityActive || !ikonAssignmentStudentSessionLoaded || ikonAssignmentPracticalPhaseActive) return;
+  if(document.hidden){
+    try{sessionStorage.setItem('IKON_ASSIGNMENT_AWAY_AT',String(Date.now()));}catch(e){}
+    startIkonAssignmentAwayCheck('Tab hidden');
+  }else{
+    try{sessionStorage.removeItem('IKON_ASSIGNMENT_AWAY_AT');}catch(e){}
+    clearIkonAssignmentAwayTimer();
+  }
 });
 window.addEventListener('blur',function(){
-  if(ikonAssignmentSecurityActive && ikonAssignmentStudentSessionLoaded) startIkonAssignmentAwayCheck('Window lost focus');
+  if(ikonAssignmentSecurityActive && ikonAssignmentStudentSessionLoaded && !ikonAssignmentPracticalPhaseActive)
+    startIkonAssignmentAwayCheck('Window lost focus');
 });
 window.addEventListener('focus',function(){
-  if(ikonAssignmentSecurityActive && ikonAssignmentStudentSessionLoaded && !document.hidden){ try{sessionStorage.removeItem('IKON_ASSIGNMENT_AWAY_AT');}catch(e){} clearIkonAssignmentAwayTimer(); }
+  if(ikonAssignmentSecurityActive && ikonAssignmentStudentSessionLoaded && !ikonAssignmentPracticalPhaseActive && !document.hidden){
+    try{sessionStorage.removeItem('IKON_ASSIGNMENT_AWAY_AT');}catch(e){}
+    clearIkonAssignmentAwayTimer();
+  }
 });
 
 // Attach the active server session token to all Assignment API requests.
@@ -29677,7 +29741,7 @@ window.addEventListener('focus',function(){
       }
       if(options && typeof options.body==='string' && ikonAssignmentSessionToken){
         const body=JSON.parse(options.body);
-        if(body && (String(body.action||'').match(/^(uploadAssignment|submitAssignmentMCQ|completeAssignmentPuzzle|submitBrainBattle|checkBombWire|submitLevel4Riddles|submitLevel3QuickFix|submitLevel3FindError|submitLevel3Shuffle|submitUltimateChampion)$/))) { body.sessionToken=ikonAssignmentSessionToken; options=Object.assign({},options,{body:JSON.stringify(body)}); }
+        if(body && (String(body.action||'').match(/^(submitAssignmentMCQ|completeAssignmentPuzzle|submitBrainBattle|checkBombWire|submitLevel4Riddles|submitLevel3QuickFix|submitLevel3FindError|submitLevel3Shuffle|submitUltimateChampion)$/))) { body.sessionToken=ikonAssignmentSessionToken; options=Object.assign({},options,{body:JSON.stringify(body)}); }
       }
     }catch(e){}
     return nativeFetch(resource,options);
@@ -29893,6 +29957,7 @@ window.loadAssignmentsForStudent = function(){
     .then(r=>r.json()).then(session=>{
       if(!session || !session.success) throw new Error((session&&session.message)||'Assignment session locked. Admin se retry permission lein.');
       ikonAssignmentSessionToken=session.sessionToken; ikonAssignmentSessionReg=reg;
+      try{ikonAssignmentPracticalPhaseActive=sessionStorage.getItem(ikonAssignmentPracticalPhaseKey(reg))==='1';}catch(e){ikonAssignmentPracticalPhaseActive=false;}
       try{sessionStorage.setItem(ikonAssignmentTokenKey(reg),session.sessionToken);sessionStorage.removeItem('IKON_ASSIGNMENT_AWAY_AT');}catch(e){}
       return Promise.all([
         fetch(base+'?action=assignmentList&regNo='+encodeURIComponent(reg)+'&_='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('Server error '+r.status);return r.json();}),
@@ -29956,6 +30021,10 @@ window.loadAssignmentsForStudent = function(){
       const seenChallengeKeys=new Set();
       const challenges=rawChallenges.filter(ch=>{const key=String(ch.paper||'').toUpperCase().replace(/[^A-Z0-9]/g,'')+'||'+String(ch.challengeId||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(seenChallengeKeys.has(key))return false;seenChallengeKeys.add(key);return true;});
       const practical=Array.isArray(data.assignments)?data.assignments:[];
+      const allPracticalUploaded = practical.length > 0 && practical.every(a =>
+        a.uploaded === true || ['PENDING','PENDING REVIEW','PENDING_REVIEW','UNDER REVIEW','APPROVED'].includes(String(a.status||'').trim().toUpperCase())
+      );
+      if(allPracticalUploaded) setIkonAssignmentPracticalPhase(false);
       if(!challenges.length){
         const p=document.createElement('p');p.textContent='Abhi koi weekly challenge available nahi hai.';list.appendChild(p);
       } else {
@@ -29963,7 +30032,7 @@ window.loadAssignmentsForStudent = function(){
       }
       // Activate assignment focus security only after successful student/challenge
       // data load and after the question/challenge cards have been rendered.
-      ikonAssignmentSecurityActive = list.children.length > 0 && challenges.length > 0;
+      ikonAssignmentSecurityActive = list.children.length > 0 && challenges.length > 0 && !ikonAssignmentPracticalPhaseActive;
       if(status)status.textContent='';
     }).catch(err=>{if(status)status.textContent='Could not load assignments: '+err.message;});
 };
@@ -31282,6 +31351,7 @@ window.submitIkonAssignment = function(assignmentId,reg,button,fileInput){
     const dataUrl=String(reader.result||'');
     const base64=dataUrl.indexOf(',')>=0?dataUrl.slice(dataUrl.indexOf(',')+1):'';
     if(!base64){if(msg)msg.textContent='File data read nahi ho paya.';if(button)button.disabled=false;return;}
+    clearIkonAssignmentAwayTimer();
     ikonAssignmentPost({action:'uploadAssignment',regNo:reg,assignmentId:assignmentId,fileName:file.name,mimeType:file.type||'application/octet-stream',base64:base64})
       .then(d=>{if(msg)msg.textContent=d.message||'Uploaded successfully.';setTimeout(()=>window.loadAssignmentsForStudent(),700);})
       .catch(e=>{if(msg)msg.textContent='Upload failed: '+e.message;if(button)button.disabled=false;});
