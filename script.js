@@ -39,14 +39,11 @@ let currentQuestion = 0;
 let practicalDuration = 30;
 let practicalTotalTime = practicalDuration * 60;
 let practicalTimer = null;
-
 //====================================================
 // EXAM STATE
 //====================================================
-
 let examStarted = false;
 let examSubmitted = false;
-
 let submitReason = "Manual Submit";
 
 //====================================================
