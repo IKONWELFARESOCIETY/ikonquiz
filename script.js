@@ -31440,6 +31440,9 @@ window.submitIkonAssignment = window.submitIkonAssignment;
                   <option value="">Select Paper</option>
                 </select>
               </label>
+              <label style="font-size:13px;font-weight:700">Search Student Name<br>
+                <input id="ikonPdfNameSearch" type="search" autocomplete="off" placeholder="Type student name..." style="margin-top:5px;min-width:230px;padding:12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff">
+              </label>
               <button type="button" id="ikonPdfSummaryReload" style="padding:12px 16px;border:0;border-radius:8px;background:#1d5fbf;color:#fff;font-weight:700;cursor:pointer">Refresh Records</button>
               <button type="button" id="ikonPdfSummaryDownload" disabled style="padding:12px 16px;border:0;border-radius:8px;background:#087443;color:#fff;font-weight:700;cursor:pointer">Preview / Download PDF</button>
             </div>
@@ -31457,6 +31460,7 @@ window.submitIkonAssignment = window.submitIkonAssignment;
         renderIkonPdfSummary();
       });
       el('ikonPdfPaperSelect').addEventListener('change', renderIkonPdfSummary);
+      el('ikonPdfNameSearch').addEventListener('input', renderIkonPdfSummary);
     }
   }
 
@@ -31561,10 +31565,13 @@ function ikonPdfDateKey(value){
   function getIkonPdfSelectedRows(){
     var date = el('ikonPdfDateSelect') ? el('ikonPdfDateSelect').value : '';
     var paper = el('ikonPdfPaperSelect') ? el('ikonPdfPaperSelect').value : '';
+    var nameQuery = el('ikonPdfNameSearch') ? el('ikonPdfNameSearch').value.trim().toLocaleLowerCase() : '';
     if(!date || !paper) return [];
     return ikonPdfSummaryRows.filter(function(x){
-      return String(x.dateKey || ikonPdfDateKey(x.date) || '').trim() === date &&
-             String(x.paper || '').trim() === paper;
+      var sameDate = String(x.dateKey || ikonPdfDateKey(x.date) || '').trim() === date;
+      var samePaper = paper === '__ALL_PAPERS__' || String(x.paper || '').trim() === paper;
+      var studentName = String(x.name || '').toLocaleLowerCase();
+      return sameDate && samePaper && (!nameQuery || studentName.indexOf(nameQuery) !== -1);
     });
   }
 
@@ -31581,6 +31588,7 @@ function ikonPdfDateKey(value){
         .filter(Boolean)
     )).sort();
     select.innerHTML = '<option value="">Select Paper</option>' +
+      (papers.length ? '<option value="__ALL_PAPERS__">All Papers (Combined PDF)</option>' : '') +
       papers.map(function(p){ return '<option value="' + esc(p) + '">' + esc(p) + '</option>'; }).join('');
     select.disabled = !date || !papers.length;
     if(papers.length === 1) select.value = papers[0];
@@ -31632,7 +31640,6 @@ function ikonPdfDateKey(value){
 
     if(download) download.disabled = !(date && paper);
     if(!preview) return;
-
     if(!date){
       preview.innerHTML = '';
       if(status) status.textContent = 'Pehle Assignment Date select karein.';
@@ -31645,9 +31652,10 @@ function ikonPdfDateKey(value){
     }
 
     var rows = getIkonPdfSelectedRows();
-    if(status) status.textContent = rows.length + ' student record(s) found for ' + ikonPdfDateHeading(rows) + ' · ' + paper + '.';
+    var paperLabel = paper === '__ALL_PAPERS__' ? 'All Papers (Combined)' : paper;
+    if(status) status.textContent = rows.length + ' student record(s) found for ' + ikonPdfDateHeading(rows) + ' · ' + paperLabel + '.';
     if(!rows.length){
-      preview.innerHTML = '<div style="padding:22px;text-align:center;color:#64748b;border:1px dashed #cbd5e1;border-radius:12px">Is Date aur Paper ke liye Assignment Marks Summary mein koi student record nahi mila.</div>';
+      preview.innerHTML = '<div style="padding:22px;text-align:center;color:#64748b;border:1px dashed #cbd5e1;border-radius:12px">Is Date, Paper aur Name Search ke liye koi student record nahi mila.</div>';
       return;
     }
 
@@ -31667,7 +31675,8 @@ function ikonPdfDateKey(value){
         '<div style="font-size:26px;font-weight:900;color:#123b75">IKON INSTITUTE</div>' +
         '<div style="font-size:18px;font-weight:800;margin-top:7px">ASSIGNMENT RESULT SUMMARY</div>' +
         '<div style="font-size:25px;font-weight:900;margin-top:12px;color:#102b50">' + esc(ikonPdfDateHeading(rows)) + '</div>' +
-        '<div style="font-size:14px;font-weight:700;margin-top:8px;color:#334155">Paper: ' + esc(paper) + '</div>' +
+        '<div style="font-size:14px;font-weight:700;margin-top:8px;color:#334155">Paper: ' + esc(paperLabel) + '</div>' +
+        '<div style="font-size:12px;margin-top:5px;color:#64748b">Student records: ' + rows.length + '</div>' +
       '</div>' + table;
   }
 
@@ -31713,6 +31722,8 @@ function ikonPdfDateKey(value){
         paperSelect.innerHTML = '<option value="">Select Paper</option>';
         paperSelect.disabled = true;
       }
+      var nameSearch = el('ikonPdfNameSearch');
+      if(nameSearch) nameSearch.value = '';
       renderIkonPdfSummary();
 
       if(status){
@@ -31733,6 +31744,8 @@ function ikonPdfDateKey(value){
     var date = el('ikonPdfDateSelect') ? el('ikonPdfDateSelect').value : '';
     var dateLabel = el('ikonPdfDateSelect') && el('ikonPdfDateSelect').selectedOptions.length ? el('ikonPdfDateSelect').selectedOptions[0].textContent : ikonPdfDateLabel(date);
     var paper = el('ikonPdfPaperSelect') ? el('ikonPdfPaperSelect').value : '';
+    var paperLabel = paper === '__ALL_PAPERS__' ? 'All Papers (Combined)' : paper;
+    var nameQuery = el('ikonPdfNameSearch') ? el('ikonPdfNameSearch').value.trim() : '';
     var rows = getIkonPdfSelectedRows();
 
     if(!date || !paper){
@@ -31740,7 +31753,7 @@ function ikonPdfDateKey(value){
       return;
     }
     if(!rows.length){
-      alert('Selected Date aur Paper ke liye student records nahi mile.');
+      alert('Selected Date, Paper aur Name Search ke liye student records nahi mile.');
       return;
     }
 
@@ -31766,7 +31779,8 @@ function ikonPdfDateKey(value){
         .head h1{font-size:25px;margin:0;font-weight:900}
         .head h2{font-size:16px;margin:7px 0 0}
         .date{font-size:25px;font-weight:900;margin-top:12px}
-        .paper{text-align:center;font-size:13px;font-weight:700;margin:8px 0 14px}
+        .paper{text-align:center;font-size:13px;font-weight:700;margin:8px 0 5px}
+        .filter{text-align:center;font-size:11px;color:#475569;margin:0 0 14px}
         table{width:100%;border-collapse:collapse;font-size:8.5px}
         th,td{border:1px solid #aebbd0;padding:6px 4px;text-align:center;white-space:nowrap}
         th{background:#eaf1ff;font-weight:800}
@@ -31778,7 +31792,8 @@ function ikonPdfDateKey(value){
         <h2>ASSIGNMENT RESULT SUMMARY</h2>
         <div class="date">${esc(dateLabel)}</div>
       </div>
-      <div class="paper">Paper: ${esc(paper)}</div>
+      <div class="paper">Paper: ${esc(paperLabel)}</div>
+      <div class="filter">Student Name Search: ${esc(nameQuery || 'All Students')} · Total Records: ${rows.length}</div>
       ${table}
       <script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script>
       </body></html>`);
