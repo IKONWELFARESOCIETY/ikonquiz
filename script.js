@@ -31981,5 +31981,4 @@ window.downloadIkonAssignmentResultPDF = async function(regNo){
     w.document.close();
   }catch(err){alert('PDF Error: '+err.message);}
 };
-
 /* Assignment tab/window cancellation guard removed: restored previous behaviour. */
