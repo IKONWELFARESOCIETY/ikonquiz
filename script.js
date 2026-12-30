@@ -31369,14 +31369,13 @@ window.submitIkonAssignment = window.submitIkonAssignment;
 
 //====================================================
 // IKON ASSIGNMENT ADMIN + MARKS SUMMARY + PDF
-// Builds its own login and report UI. No dependency on
-// missing static HTML IDs in index.html.
-//====================================================
+// Paper-wise PDF, All-Papers combined PDF, and searchable student-name filter.
+// Existing Assignment Review functions below continue using the same admin token.
 (function(){
-  var adminToken = '';
   var adminToken = '';
   var ikonPdfSummaryRows = [];
   var ikonPdfLoginBusy = false;
+  var ikonPdfLoadController = null;
 
   function el(id){ return document.getElementById(id); }
   function esc(v){
@@ -31384,9 +31383,101 @@ window.submitIkonAssignment = window.submitIkonAssignment;
       return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
     });
   }
+  function normalized(v){
+    return String(v == null ? '' : v).trim().toLocaleLowerCase();
+  }
+  function dateKey(value){
+    var s = String(value == null ? '' : value).trim();
+    if(!s) return '';
+    var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if(m) return m[3] + '-' + ('0'+m[1]).slice(-2) + '-' + ('0'+m[2]).slice(-2);
+    m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if(m) return m[1] + '-' + ('0'+m[2]).slice(-2) + '-' + ('0'+m[3]).slice(-2);
+    m = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})/);
+    if(m) return m[3] + '-' + ('0'+m[2]).slice(-2) + '-' + ('0'+m[1]).slice(-2);
+    return s;
+  }
+  function dateLabel(value){
+    var key = dateKey(value);
+    var m = key.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? m[2] + '/' + m[3] + '/' + m[1] : String(value || '');
+  }
+  function numberValue(value){
+    var n = Number(String(value == null ? '' : value).replace(/,/g,'').trim());
+    return isFinite(n) ? n : 0;
+  }
+  function selectedDate(){
+    return el('ikonPdfDateSelect') ? el('ikonPdfDateSelect').value : '';
+  }
+  function selectedPaper(){
+    return el('ikonPdfPaperSelect') ? el('ikonPdfPaperSelect').value : '';
+  }
+  function selectedNameQuery(){
+    return el('ikonPdfNameSearch') ? normalized(el('ikonPdfNameSearch').value) : '';
+  }
+  function selectedRows(){
+    var date = selectedDate();
+    var paper = selectedPaper();
+    var query = selectedNameQuery();
+    if(!date || !paper) return [];
+    return ikonPdfSummaryRows.filter(function(row){
+      var rowDate = String(row.dateKey || dateKey(row.date) || '').trim();
+      var sameDate = rowDate === date;
+      var samePaper = paper === '__ALL_PAPERS__' ||
+        String(row.paper || '').trim() === paper;
+      var name = normalized(row.name || row.studentName || '');
+      return sameDate && samePaper && (!query || name.indexOf(query) !== -1);
+    });
+  }
+  function dateHeading(){
+    var select = el('ikonPdfDateSelect');
+    if(select && select.selectedOptions && select.selectedOptions.length){
+      return select.selectedOptions[0].textContent;
+    }
+    return dateLabel(selectedDate());
+  }
+  function columns(){
+    return [
+      ['Student Name','name'],
+      ['Reg No','regNo'],
+      ['Course','course'],
+      ['Paper','paper'],
+      ['L1','l1'],
+      ['L2','l2'],
+      ['L3','l3Combined'],
+      ['L4','l4'],
+      ['L5','l5'],
+      ['Practical','practical'],
+      ['Grand Total','grand'],
+      ['Percentage','percentage'],
+      ['Result','result']
+    ];
+  }
+  function cell(row, column){
+    if(column[1] === 'l3Combined'){
+      return numberValue(row.l3Find) + numberValue(row.l3Shuffle);
+    }
+    var value = row[column[1]];
+    if(column[1] === 'name' && (value == null || value === '')){
+      value = row.studentName || '';
+    }
+    return value == null ? '' : value;
+  }
+  function makeTable(rows, inlineStyles){
+    var cols = columns();
+    var styleHead = inlineStyles
+      ? ' style="background:#eaf1ff;font-weight:800"'
+      : '';
+    return '<table><thead><tr>' + cols.map(function(c){
+      return '<th' + styleHead + '>' + esc(c[0]) + '</th>';
+    }).join('') + '</tr></thead><tbody>' +
+      rows.map(function(row){
+        return '<tr>' + cols.map(function(c){
+          return '<td>' + esc(cell(row,c)) + '</td>';
+        }).join('') + '</tr>';
+      }).join('') + '</tbody></table>';
+  }
 
-  // IMPORTANT: use unique IDs. The old Student Submissions / Marks Review
-  // page uses different IDs and must never be mistaken for this PDF report.
   function ensureIkonAssignmentPdfUI(){
     if(!el('ikonPdfAdminLogin')){
       var login = document.createElement('div');
@@ -31420,25 +31511,19 @@ window.submitIkonAssignment = window.submitIkonAssignment;
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <div>
               <h1 style="margin:0;color:#124b9a;font-size:clamp(22px,3vw,30px)">IKON ASSIGNMENT PDF REPORT</h1>
-              <p style="margin:6px 0 0;color:#64748b">Assignment Marks Summary · Date-wise & Paper-wise</p>
+              <p style="margin:6px 0 0;color:#64748b">Paper-wise PDF · All Papers Combined PDF · Student Name Search</p>
             </div>
             <button type="button" id="ikonPdfAdminLogout" style="border:0;border-radius:9px;background:#b42318;color:#fff;padding:11px 16px;font-weight:700;cursor:pointer">Close / Logout</button>
           </div>
-
           <section style="margin-top:22px">
             <h2 style="margin:0 0 12px">Assignment Marks Summary</h2>
-            <p style="margin:0 0 14px;color:#64748b;font-size:13px">Date aur Paper select karein. Usi date aur paper ke sabhi students ke marks automatically dikh jayenge. Registration Number manually enter karne ki zaroorat nahi hai.</p>
-
+            <p style="margin:0 0 14px;color:#64748b;font-size:13px">Date select karein, phir ek paper ya All Papers (Combined PDF) choose karein. Student Name Search preview aur PDF dono par apply hoga.</p>
             <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:12px 0 18px">
               <label style="font-size:13px;font-weight:700">Select Date<br>
-                <select id="ikonPdfDateSelect" style="margin-top:5px;min-width:210px;padding:12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff">
-                  <option value="">Select Date</option>
-                </select>
+                <select id="ikonPdfDateSelect" style="margin-top:5px;min-width:210px;padding:12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff"><option value="">Select Date</option></select>
               </label>
-              <label style="font-size:13px;font-weight:700">Select Paper<br>
-                <select id="ikonPdfPaperSelect" disabled style="margin-top:5px;min-width:210px;padding:12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff">
-                  <option value="">Select Paper</option>
-                </select>
+              <label style="font-size:13px;font-weight:700">Select Paper / Report<br>
+                <select id="ikonPdfPaperSelect" disabled style="margin-top:5px;min-width:240px;padding:12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff"><option value="">Select Paper</option></select>
               </label>
               <label style="font-size:13px;font-weight:700">Search Student Name<br>
                 <input id="ikonPdfNameSearch" type="search" autocomplete="off" placeholder="Type student name..." style="margin-top:5px;min-width:230px;padding:12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff">
@@ -31446,22 +31531,81 @@ window.submitIkonAssignment = window.submitIkonAssignment;
               <button type="button" id="ikonPdfSummaryReload" style="padding:12px 16px;border:0;border-radius:8px;background:#1d5fbf;color:#fff;font-weight:700;cursor:pointer">Refresh Records</button>
               <button type="button" id="ikonPdfSummaryDownload" disabled style="padding:12px 16px;border:0;border-radius:8px;background:#087443;color:#fff;font-weight:700;cursor:pointer">Preview / Download PDF</button>
             </div>
-            <div id="ikonPdfSummaryStatus" role="status" aria-live="polite" style="padding:10px 0;color:#475569">Date aur Paper select karein.</div>
+            <div id="ikonPdfSummaryStatus" role="status" aria-live="polite" style="padding:10px 0;color:#475569">Records load karein.</div>
             <div id="ikonPdfSummaryPreview" style="overflow:auto;margin-top:8px"></div>
           </section>
         </div>`;
       document.body.appendChild(panel);
-
       el('ikonPdfAdminLogout').addEventListener('click', window.logoutIkonAssignmentAdmin);
       el('ikonPdfSummaryReload').addEventListener('click', window.loadIkonAdminMarksSummary);
       el('ikonPdfSummaryDownload').addEventListener('click', window.downloadIkonAdminMarksSummaryPDF);
       el('ikonPdfDateSelect').addEventListener('change', function(){
-        populateIkonPdfPapers();
-        renderIkonPdfSummary();
+        populatePapers();
+        renderSummary();
       });
-      el('ikonPdfPaperSelect').addEventListener('change', renderIkonPdfSummary);
-      el('ikonPdfNameSearch').addEventListener('input', renderIkonPdfSummary);
+      el('ikonPdfPaperSelect').addEventListener('change', renderSummary);
+      el('ikonPdfNameSearch').addEventListener('input', renderSummary);
     }
+  }
+
+  function populatePapers(){
+    var date = selectedDate();
+    var select = el('ikonPdfPaperSelect');
+    if(!select) return;
+    var papers = Array.from(new Set(ikonPdfSummaryRows.filter(function(row){
+      return String(row.dateKey || dateKey(row.date) || '').trim() === date;
+    }).map(function(row){
+      return String(row.paper || '').trim();
+    }).filter(Boolean))).sort(function(a,b){ return a.localeCompare(b); });
+
+    select.innerHTML = '<option value="">Select Paper</option>' +
+      (papers.length ? '<option value="__ALL_PAPERS__">All Papers (Combined PDF)</option>' : '') +
+      papers.map(function(p){ return '<option value="' + esc(p) + '">' + esc(p) + '</option>'; }).join('');
+    select.disabled = !date || !papers.length;
+    if(!papers.length) select.value = '';
+  }
+
+  function renderSummary(){
+    var preview = el('ikonPdfSummaryPreview');
+    var status = el('ikonPdfSummaryStatus');
+    var download = el('ikonPdfSummaryDownload');
+    var date = selectedDate();
+    var paper = selectedPaper();
+    if(download) download.disabled = !(date && paper);
+    if(!preview) return;
+    if(!date){
+      preview.innerHTML = '';
+      if(status) status.textContent = 'Pehle Assignment Date select karein.';
+      return;
+    }
+    if(!paper){
+      preview.innerHTML = '';
+      if(status) status.textContent = 'Ab Paper-wise ya All Papers (Combined PDF) select karein.';
+      return;
+    }
+
+    var rows = selectedRows();
+    var paperLabel = paper === '__ALL_PAPERS__' ? 'All Papers (Combined)' : paper;
+    if(status) status.textContent = rows.length + ' record(s) found · ' + dateHeading() + ' · ' + paperLabel + '.';
+    if(!rows.length){
+      preview.innerHTML = '<div style="padding:22px;text-align:center;color:#64748b;border:1px dashed #cbd5e1;border-radius:12px">Is Date, Paper aur Name Search ke liye koi record nahi mila.</div>';
+      return;
+    }
+    var cols = columns();
+    var table = '<table style="width:100%;min-width:1100px;border-collapse:collapse;font-size:12px"><thead><tr>' +
+      cols.map(function(c){ return '<th style="position:sticky;top:0;background:#eaf1ff;border:1px solid #cbd5e1;padding:9px;text-align:center">' + esc(c[0]) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' + rows.map(function(row){
+        return '<tr>' + cols.map(function(c){
+          return '<td style="border:1px solid #dbe3ef;padding:8px;text-align:center;white-space:nowrap">' + esc(cell(row,c)) + '</td>';
+        }).join('') + '</tr>';
+      }).join('') + '</tbody></table>';
+    preview.innerHTML = '<div style="text-align:center;padding:18px 8px 20px">' +
+      '<div style="font-size:26px;font-weight:900;color:#123b75">IKON INSTITUTE</div>' +
+      '<div style="font-size:18px;font-weight:800;margin-top:7px">ASSIGNMENT RESULT SUMMARY</div>' +
+      '<div style="font-size:25px;font-weight:900;margin-top:12px;color:#102b50">' + esc(dateHeading()) + '</div>' +
+      '<div style="font-size:14px;font-weight:700;margin-top:8px;color:#334155">Paper: ' + esc(paperLabel) + '</div>' +
+      '<div style="font-size:12px;margin-top:5px;color:#64748b">Student records: ' + rows.length + '</div>' +
+      '</div>' + table;
   }
 
   window.openIkonAssignmentAdminLogin = function(){
@@ -31490,7 +31634,6 @@ window.submitIkonAssignment = window.submitIkonAssignment;
     }
     if(ikonPdfLoginBusy) return;
     ikonPdfLoginBusy = true;
-
     var enteredPassword = pass.value.trim();
     var button = el('ikonPdfAdminLoginButton');
     if(button){ button.disabled = true; button.textContent = 'VERIFYING...'; }
@@ -31498,36 +31641,31 @@ window.submitIkonAssignment = window.submitIkonAssignment;
 
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timeout = setTimeout(function(){ if(controller) controller.abort(); }, 18000);
-
     fetch(SCRIPT_URL + '?action=verifyAdmin&code=' + encodeURIComponent(enteredPassword) + '&_=' + Date.now(), {
       cache:'no-store',
       signal: controller ? controller.signal : undefined
     })
-    .then(function(r){
-      if(!r.ok) throw new Error('Apps Script HTTP error ' + r.status);
-      return r.json();
+    .then(function(response){
+      if(!response.ok) throw new Error('Apps Script HTTP error ' + response.status);
+      return response.json();
     })
-    .then(function(d){
-      if(d.status !== 'SUCCESS' || !d.token) throw new Error(d.message || 'Admin password verify nahi hua.');
-      adminToken = d.token;
+    .then(function(data){
+      if(data.status !== 'SUCCESS' || !data.token) throw new Error(data.message || 'Admin password verify nahi hua.');
+      adminToken = data.token;
       pass.value = '';
       window.closeIkonAssignmentAdminLogin();
-
-      // Always show our dedicated PDF overlay, never the Student Submissions
-      // / Marks Review panel.
       var report = el('ikonPdfReportOverlay');
       if(!report) throw new Error('Assignment PDF Report UI create nahi hua. Page refresh karke dobara try karein.');
       report.style.display = 'block';
       document.body.style.overflow = 'hidden';
-
       window.loadIkonAdminMarksSummary();
     })
-    .catch(function(err){
+    .catch(function(error){
       if(msg){
         msg.style.color = '#b42318';
-        msg.textContent = err && err.name === 'AbortError'
+        msg.textContent = error && error.name === 'AbortError'
           ? 'Server ne 18 seconds mein response nahi diya. Apps Script deployment URL check karein.'
-          : (err.message || 'Login failed.');
+          : (error.message || 'Login failed.');
       }
       var modal = el('ikonPdfAdminLogin');
       if(modal) modal.style.display = 'flex';
@@ -31539,184 +31677,41 @@ window.submitIkonAssignment = window.submitIkonAssignment;
     });
   };
 
-function ikonPdfDateKey(value){
-    var s = String(value == null ? '' : value).trim();
-    if(!s) return '';
-    var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-    if(m) return m[3] + '-' + ('0'+m[1]).slice(-2) + '-' + ('0'+m[2]).slice(-2);
-    m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if(m) return m[1] + '-' + ('0'+m[2]).slice(-2) + '-' + ('0'+m[3]).slice(-2);
-    m = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})/);
-    if(m) return m[3] + '-' + ('0'+m[2]).slice(-2) + '-' + ('0'+m[1]).slice(-2);
-    return s;
-  }
-
-  function ikonPdfDateLabel(value){
-    var key = ikonPdfDateKey(value);
-    var m = key.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    return m ? m[2] + '/' + m[3] + '/' + m[1] : String(value || '');
-  }
-
-  function ikonPdfNumber(value){
-    var n = Number(String(value == null ? '' : value).replace(/,/g,'').trim());
-    return isFinite(n) ? n : 0;
-  }
-
-  function getIkonPdfSelectedRows(){
-    var date = el('ikonPdfDateSelect') ? el('ikonPdfDateSelect').value : '';
-    var paper = el('ikonPdfPaperSelect') ? el('ikonPdfPaperSelect').value : '';
-    var nameQuery = el('ikonPdfNameSearch') ? el('ikonPdfNameSearch').value.trim().toLocaleLowerCase() : '';
-    if(!date || !paper) return [];
-    return ikonPdfSummaryRows.filter(function(x){
-      var sameDate = String(x.dateKey || ikonPdfDateKey(x.date) || '').trim() === date;
-      var samePaper = paper === '__ALL_PAPERS__' || String(x.paper || '').trim() === paper;
-      var studentName = String(x.name || '').toLocaleLowerCase();
-      return sameDate && samePaper && (!nameQuery || studentName.indexOf(nameQuery) !== -1);
-    });
-  }
-
-  function populateIkonPdfPapers(){
-    var date = el('ikonPdfDateSelect') ? el('ikonPdfDateSelect').value : '';
-    var select = el('ikonPdfPaperSelect');
-    if(!select) return;
-    var papers = Array.from(new Set(
-      ikonPdfSummaryRows
-        .filter(function(x){
-          return String(x.dateKey || ikonPdfDateKey(x.date) || '').trim() === date;
-        })
-        .map(function(x){ return String(x.paper || '').trim(); })
-        .filter(Boolean)
-    )).sort();
-    select.innerHTML = '<option value="">Select Paper</option>' +
-      (papers.length ? '<option value="__ALL_PAPERS__">All Papers (Combined PDF)</option>' : '') +
-      papers.map(function(p){ return '<option value="' + esc(p) + '">' + esc(p) + '</option>'; }).join('');
-    select.disabled = !date || !papers.length;
-    if(papers.length === 1) select.value = papers[0];
-  }
-
-  function ikonPdfDateHeading(rows){
-    var selected = el('ikonPdfDateSelect') ? el('ikonPdfDateSelect').value : '';
-    if(selected){
-      var option = el('ikonPdfDateSelect').selectedOptions &&
-                   el('ikonPdfDateSelect').selectedOptions[0];
-      return option ? option.textContent : ikonPdfDateLabel(selected);
-    }
-    return rows.length ? ikonPdfDateLabel(rows[0].date) : '';
-  }
-
-  // One column per level, showing obtained marks only.
-  // Level 3 is Find Error + Shuffle combined.
-  function ikonPdfColumns(){
-    return [
-      ['Student Name','name'],
-      ['Reg No','regNo'],
-      ['Course','course'],
-      ['Paper','paper'],
-      ['L1','l1'],
-      ['L2','l2'],
-      ['L3','l3Combined'],
-      ['L4','l4'],
-      ['L5','l5'],
-      ['Practical','practical'],
-      ['Grand Total','grand'],
-      ['Percentage','percentage'],
-      ['Result','result']
-    ];
-  }
-
-  function ikonPdfCell(row, col){
-    if(col[1] === 'l3Combined'){
-      return ikonPdfNumber(row.l3Find) + ikonPdfNumber(row.l3Shuffle);
-    }
-    return row[col[1]] == null ? '' : row[col[1]];
-  }
-
-  function renderIkonPdfSummary(){
-    var preview = el('ikonPdfSummaryPreview');
-    var status = el('ikonPdfSummaryStatus');
-    var download = el('ikonPdfSummaryDownload');
-    var date = el('ikonPdfDateSelect') ? el('ikonPdfDateSelect').value : '';
-    var paper = el('ikonPdfPaperSelect') ? el('ikonPdfPaperSelect').value : '';
-
-    if(download) download.disabled = !(date && paper);
-    if(!preview) return;
-    if(!date){
-      preview.innerHTML = '';
-      if(status) status.textContent = 'Pehle Assignment Date select karein.';
-      return;
-    }
-    if(!paper){
-      preview.innerHTML = '';
-      if(status) status.textContent = 'Ab selected date ka Paper select karein.';
-      return;
-    }
-
-    var rows = getIkonPdfSelectedRows();
-    var paperLabel = paper === '__ALL_PAPERS__' ? 'All Papers (Combined)' : paper;
-    if(status) status.textContent = rows.length + ' student record(s) found for ' + ikonPdfDateHeading(rows) + ' · ' + paperLabel + '.';
-    if(!rows.length){
-      preview.innerHTML = '<div style="padding:22px;text-align:center;color:#64748b;border:1px dashed #cbd5e1;border-radius:12px">Is Date, Paper aur Name Search ke liye koi student record nahi mila.</div>';
-      return;
-    }
-
-    var cols = ikonPdfColumns();
-    var table = '<table style="width:100%;min-width:1100px;border-collapse:collapse;font-size:12px">' +
-      '<thead><tr>' + cols.map(function(c){
-        return '<th style="position:sticky;top:0;background:#eaf1ff;border:1px solid #cbd5e1;padding:9px;text-align:center">' + c[0] + '</th>';
-      }).join('') + '</tr></thead><tbody>' +
-      rows.map(function(row){
-        return '<tr>' + cols.map(function(c){
-          return '<td style="border:1px solid #dbe3ef;padding:8px;text-align:center;white-space:nowrap">' + esc(ikonPdfCell(row,c)) + '</td>';
-        }).join('') + '</tr>';
-      }).join('') + '</tbody></table>';
-
-    preview.innerHTML =
-      '<div style="text-align:center;padding:18px 8px 20px">' +
-        '<div style="font-size:26px;font-weight:900;color:#123b75">IKON INSTITUTE</div>' +
-        '<div style="font-size:18px;font-weight:800;margin-top:7px">ASSIGNMENT RESULT SUMMARY</div>' +
-        '<div style="font-size:25px;font-weight:900;margin-top:12px;color:#102b50">' + esc(ikonPdfDateHeading(rows)) + '</div>' +
-        '<div style="font-size:14px;font-weight:700;margin-top:8px;color:#334155">Paper: ' + esc(paperLabel) + '</div>' +
-        '<div style="font-size:12px;margin-top:5px;color:#64748b">Student records: ' + rows.length + '</div>' +
-      '</div>' + table;
-  }
-
   window.loadIkonAdminMarksSummary = function(){
     ensureIkonAssignmentPdfUI();
     var status = el('ikonPdfSummaryStatus');
     var preview = el('ikonPdfSummaryPreview');
     if(status) status.textContent = 'Assignment Marks Summary se records load ho rahe hain...';
     if(preview) preview.innerHTML = '';
-
-    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var timeout = setTimeout(function(){ if(controller) controller.abort(); }, 18000);
+    if(ikonPdfLoadController) ikonPdfLoadController.abort();
+    ikonPdfLoadController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timeout = setTimeout(function(){
+      if(ikonPdfLoadController) ikonPdfLoadController.abort();
+    }, 20000);
 
     fetch(SCRIPT_URL + '?action=assignmentAdminMarksSummary&token=' + encodeURIComponent(adminToken) + '&_=' + Date.now(), {
       cache:'no-store',
-      signal: controller ? controller.signal : undefined
+      signal: ikonPdfLoadController ? ikonPdfLoadController.signal : undefined
     })
-    .then(function(r){
-      if(!r.ok) throw new Error('Summary API HTTP error ' + r.status);
-      return r.json();
+    .then(function(response){
+      if(!response.ok) throw new Error('Summary API HTTP error ' + response.status);
+      return response.json();
     })
-    .then(function(d){
-      if(!d.success) throw new Error(d.message || 'Assignment Marks Summary load nahi hua.');
-      ikonPdfSummaryRows = Array.isArray(d.rows) ? d.rows : [];
-
+    .then(function(data){
+      if(!data || data.success !== true) throw new Error((data && data.message) || 'Assignment Marks Summary load nahi hua.');
+      ikonPdfSummaryRows = Array.isArray(data.rows) ? data.rows : [];
       var dateSelect = el('ikonPdfDateSelect');
       if(dateSelect){
-        // Group every student's timestamp by calendar date (not exact timestamp).
         var dateMap = {};
-        ikonPdfSummaryRows.forEach(function(x){
-          var key = String(x.dateKey || ikonPdfDateKey(x.date) || '').trim();
-          if(key && !dateMap[key]) dateMap[key] = String(x.dateLabel || ikonPdfDateLabel(x.date) || key);
+        ikonPdfSummaryRows.forEach(function(row){
+          var key = String(row.dateKey || dateKey(row.date) || '').trim();
+          if(key && !dateMap[key]) dateMap[key] = String(row.dateLabel || dateLabel(row.date) || key);
         });
-        var dates = Object.keys(dateMap).sort();
         dateSelect.innerHTML = '<option value="">Select Date</option>' +
-          dates.map(function(key){
+          Object.keys(dateMap).sort().map(function(key){
             return '<option value="' + esc(key) + '">' + esc(dateMap[key]) + '</option>';
           }).join('');
       }
-
       var paperSelect = el('ikonPdfPaperSelect');
       if(paperSelect){
         paperSelect.innerHTML = '<option value="">Select Paper</option>';
@@ -31724,32 +31719,32 @@ function ikonPdfDateKey(value){
       }
       var nameSearch = el('ikonPdfNameSearch');
       if(nameSearch) nameSearch.value = '';
-      renderIkonPdfSummary();
-
+      renderSummary();
       if(status){
         status.textContent = ikonPdfSummaryRows.length
-          ? 'Records loaded. Date select karein, phir Paper select karein.'
+          ? 'Records loaded. Date select karein, phir Paper-wise ya All Papers choose karein.'
           : 'Assignment Marks Summary sheet mein abhi koi student record nahi mila.';
       }
     })
-    .catch(function(err){
-      if(status) status.textContent = err && err.name === 'AbortError'
-        ? 'Summary API timeout. Apps Script ka latest deployment check karein.'
-        : (err.message || 'Summary load failed.');
+    .catch(function(error){
+      if(status) status.textContent = error && error.name === 'AbortError'
+        ? 'Summary API timeout/cancelled. Apps Script deployment aur internet check karein.'
+        : (error.message || 'Summary load failed.');
     })
-    .finally(function(){ clearTimeout(timeout); });
+    .finally(function(){
+      clearTimeout(timeout);
+      ikonPdfLoadController = null;
+    });
   };
 
   window.downloadIkonAdminMarksSummaryPDF = function(){
-    var date = el('ikonPdfDateSelect') ? el('ikonPdfDateSelect').value : '';
-    var dateLabel = el('ikonPdfDateSelect') && el('ikonPdfDateSelect').selectedOptions.length ? el('ikonPdfDateSelect').selectedOptions[0].textContent : ikonPdfDateLabel(date);
-    var paper = el('ikonPdfPaperSelect') ? el('ikonPdfPaperSelect').value : '';
+    var date = selectedDate();
+    var paper = selectedPaper();
     var paperLabel = paper === '__ALL_PAPERS__' ? 'All Papers (Combined)' : paper;
     var nameQuery = el('ikonPdfNameSearch') ? el('ikonPdfNameSearch').value.trim() : '';
-    var rows = getIkonPdfSelectedRows();
-
+    var rows = selectedRows();
     if(!date || !paper){
-      alert('PDF ke liye pehle Date aur Paper select karein.');
+      alert('PDF ke liye pehle Date aur Paper-wise ya All Papers select karein.');
       return;
     }
     if(!rows.length){
@@ -31757,20 +31752,14 @@ function ikonPdfDateKey(value){
       return;
     }
 
-    var cols = ikonPdfColumns();
-    var table = '<table><thead><tr>' + cols.map(function(c){ return '<th>' + c[0] + '</th>'; }).join('') +
-      '</tr></thead><tbody>' + rows.map(function(row){
-        return '<tr>' + cols.map(function(c){ return '<td>' + esc(ikonPdfCell(row,c)) + '</td>'; }).join('') + '</tr>';
-      }).join('') + '</tbody></table>';
-
-    var w = window.open('', '_blank');
-    if(!w){
+    var table = makeTable(rows, false);
+    var reportWindow = window.open('', '_blank');
+    if(!reportWindow){
       alert('PDF window blocked. Browser mein pop-ups allow karein.');
       return;
     }
-
-    w.document.open();
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>IKON Assignment Result Summary</title>
+    reportWindow.document.open();
+    reportWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>IKON Assignment Result Summary</title>
       <style>
         @page{size:A4 landscape;margin:9mm}
         *{box-sizing:border-box}
@@ -31790,26 +31779,32 @@ function ikonPdfDateKey(value){
       <div class="head">
         <h1>IKON INSTITUTE</h1>
         <h2>ASSIGNMENT RESULT SUMMARY</h2>
-        <div class="date">${esc(dateLabel)}</div>
+        <div class="date">${esc(dateHeading())}</div>
       </div>
       <div class="paper">Paper: ${esc(paperLabel)}</div>
       <div class="filter">Student Name Search: ${esc(nameQuery || 'All Students')} · Total Records: ${rows.length}</div>
       ${table}
-      <script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script>
+      <script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script>
       </body></html>`);
-    w.document.close();
+    reportWindow.document.close();
   };
 
   window.logoutIkonAssignmentAdmin = function(){
     adminToken = '';
+    if(ikonPdfLoadController) ikonPdfLoadController.abort();
     var panel = el('ikonPdfReportOverlay');
     if(panel) panel.style.display = 'none';
     var login = el('ikonPdfAdminLogin');
     if(login) login.style.display = 'none';
     document.body.style.overflow = '';
     ikonPdfSummaryRows = [];
+    var preview = el('ikonPdfSummaryPreview');
+    if(preview) preview.innerHTML = '';
   };
+
   // Existing admin review functions below retain access to this scoped token.
+  var assignmentSubmissions=[];
+
   var assignmentSubmissions=[];
 
   var assignmentSubmissions=[];
